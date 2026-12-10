@@ -4,9 +4,8 @@
    has one of the requested tags (tags match ANY; no tags = all documents).
 2. PostgreSQL full-text: OR of the query's words, ranked by ts_rank_cd.
 3. Merge both lists with reciprocal rank fusion (RRF).
-4. Rerank the merged top candidates with bge-reranker (CPU). The reranker
-   sees the paragraph plus the rest of its section (paragraphs are often
-   one sentence), and its score is blended with the RRF rank.
+4. Rerank the merged top candidates with bge-reranker (CPU) and blend its
+   score 50/50 with the RRF rank (both min-max normalised).
 If the embedding model or index is unavailable, it runs keyword-only, so
 search keeps working offline with no models.
 """
@@ -29,7 +28,10 @@ CONTEXT_CHARS = 1200
 
 @dataclass(frozen=True)
 class SearchConfig:
-    rerank_weight: float = 1.0          # 1.0 = reranker only; 0.0 = RRF order only
+    # Chosen on the 20-question dev set (knowledge/tune.py, 2026-12-10):
+    # weight 0.5 scored 19/20 vs 15/20 for reranker-only; section context
+    # scored at most 17/20 and is off. Test set (eval_set.yaml): 9/10.
+    rerank_weight: float = 0.5          # 1.0 = reranker only; 0.0 = RRF order only
     section_context: bool = False       # give the reranker the rest of the section
 
 
