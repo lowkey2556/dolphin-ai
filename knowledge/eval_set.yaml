@@ -2,10 +2,12 @@
 # A question is correct when the TOP result cites one of the expected
 # doc_id + section pairs. A section "5" also accepts its paragraphs "5.x".
 # Target (build plan M1): at least 9 of 10.
+# This is the TEST set: search is tuned only on eval_dev.yaml, then checked here.
 questions:
   - q: What oxygen reading do we need before anyone goes into the tank?
     tags: [enclosed_space]
-    expect: [{doc_id: SMS-ESE-03, section: "5.1"}, {doc_id: SMS-ESE-02, section: "4"}]
+    # ESE-01 7.2 accepted after review (2026-12-10): it states the 20.9% oxygen rule.
+    expect: [{doc_id: SMS-ESE-03, section: "5.1"}, {doc_id: SMS-ESE-02, section: "4"}, {doc_id: SMS-ESE-01, section: "7.2"}]
   - q: How long can an entry permit stay valid?
     tags: [enclosed_space]
     expect: [{doc_id: SMS-ESE-02, section: "1.2"}]
@@ -32,4 +34,5 @@ questions:
     expect: [{doc_id: SMS-ER-01, section: "7.1"}]
   - q: Who is allowed to authorize entry into an enclosed space?
     tags: [enclosed_space]
-    expect: [{doc_id: SMS-ESE-01, section: "3.1"}, {doc_id: SMS-ESE-02, section: "1.1"}]
+    # ESE-01 2.4 accepted after review (2026-12-10): it defines who may permit entry.
+    expect: [{doc_id: SMS-ESE-01, section: "3.1"}, {doc_id: SMS-ESE-02, section: "1.1"}, {doc_id: SMS-ESE-01, section: "2.4"}]
