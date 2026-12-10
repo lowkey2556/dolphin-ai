@@ -1,0 +1,24 @@
+[project]
+name = "dolphin"
+version = "0.1.0"
+description = "Dolphin agent builder: blocks, knowledge, safety, records, API"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.7",
+    "pyyaml>=6.0",
+    "jsonschema>=4.22",
+    "fastapi>=0.111",
+    "uvicorn[standard]>=0.30",
+    "psycopg[binary]>=3.2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.2", "httpx>=0.27"]
+docs = ["pymupdf>=1.24"]
+
+[tool.setuptools]
+packages = ["contracts", "blocks", "rules", "records", "knowledge", "api"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
