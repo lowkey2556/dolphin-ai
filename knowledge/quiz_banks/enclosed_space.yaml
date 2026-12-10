@@ -1,0 +1,27 @@
+# Quiz bank for tag enclosed_space. Every answer cites the SAMPLE SMS docs.
+questions:
+  - text: Who may authorize entry into an enclosed space?
+    choices: [Any officer, The master or a responsible person nominated by the master, The attendant, The person entering]
+    answer_index: 1
+    explanation: Only the master, or a responsible person nominated by the master, may authorize entry.
+    citation: {doc_id: SMS-ESE-01, section: "3.1", page: 1, quote: "Only the master, or a responsible person nominated by the master, may authorize entry"}
+  - text: What is the longest an entry permit may be valid?
+    choices: [Four hours, Eight hours, Twelve hours, Until the job is done]
+    answer_index: 1
+    explanation: Validity is set by the risk assessment and is never longer than eight hours.
+    citation: {doc_id: SMS-ESE-02, section: "1.2", page: 1, quote: "it must never be longer than eight hours"}
+  - text: Should ventilation run while the pre-entry gas test is taken?
+    choices: [Yes, at full power, No; stop it and let conditions settle, It does not matter, Only natural ventilation]
+    answer_index: 1
+    explanation: Stop ventilation and let conditions settle so readings are accurate.
+    citation: {doc_id: SMS-ESE-03, section: "3.2", page: 1, quote: "Stop ventilation and let conditions settle before testing"}
+  - text: Someone collapses inside a tank. What does the attendant do?
+    choices: [Go in at once, Raise the alarm and not enter until help arrives, Lower a rope and pull, Wait for the shift to end]
+    answer_index: 1
+    explanation: The attendant must not enter until help has arrived and the situation is assessed.
+    citation: {doc_id: SMS-ESE-04, section: "1.3", page: 1, quote: "The attendant must not enter the space until help has arrived"}
+  - text: Which of these may be used to enter a space whose atmosphere is suspected unsafe?
+    choices: [An EEBD, A dust mask, Positive-pressure breathing apparatus, A canister mask]
+    answer_index: 2
+    explanation: Only positive-pressure breathing apparatus, worn by trained personnel.
+    citation: {doc_id: SMS-ESE-01, section: "7.3", page: 3, quote: "Entry into such a space needs positive-pressure breathing apparatus"}
