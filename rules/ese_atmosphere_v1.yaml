@@ -1,0 +1,69 @@
+# Enclosed space entry: pre-entry atmosphere acceptance (DRAFT, NOT APPROVED)
+#
+# Every limit cites its source. Values from IMO resolution MSC.581(110),
+# "Revised Recommendations for Entering Enclosed Spaces Aboard Ships",
+# adopted 27 June 2025, annex paragraph 7.4. Checked against the IMO PDF
+# (wwwcdn.imo.org .../MSCResolutions/MSC.581(110).pdf, 31 pages) on 2026-12-10.
+#
+# Note under 7.4.2 in the resolution: national requirements may differ.
+# The thresholds here are read only by rules/ (plain Python). Agent configs
+# reference this file by id and never copy a number from it.
+
+id: ese_atmosphere_v1
+version: "0.1.0-draft"
+status: draft                 # draft | approved; check_rules refuses drafts outside tests
+approved_by: null             # TODO: officer/role who approves this rule set
+description: >
+  Pre-entry atmosphere readings for an enclosed space. All rules must pass,
+  as steady readings, before entry. A missing reading fails.
+source_document: "IMO resolution MSC.581(110), annex"
+inputs: [O2, CO2, LFL, H2S, CO]
+missing_reading: fail
+
+rules:
+  - id: o2_normal_air
+    input: O2
+    unit: "% vol"
+    check: equals
+    value: 20.9
+    source: "MSC.581(110) annex para 7.4.1 (steady reading of 20.9% oxygen by volume); also para 6.5.3"
+    # TODO-DECIDE: 7.4.1 states exactly 20.9%. Instruments read to 0.1%.
+    # Whether any tolerance is allowed is a company decision; none is applied here.
+
+  - id: co2_below_limit
+    input: CO2
+    unit: "% vol"
+    check: less_than
+    value: 0.5
+    source: "MSC.581(110) annex para 7.4.2 (less than 0.5% by volume, 5,000 ppm)"
+
+  - id: lfl_below_limit
+    input: LFL
+    unit: "% LFL"
+    check: less_than
+    value: 1
+    source: "MSC.581(110) annex para 7.4.3 (less than 1% of LFL)"
+    # 7.4.3 applies where the risk assessment found potential for flammable
+    # gases or vapours. This draft always requires the reading.
+
+  - id: h2s_below_half_oel
+    input: H2S
+    unit: ppm
+    check: less_than_fraction_of_oel
+    fraction: 0.5
+    fraction_source: "MSC.581(110) annex para 7.4.4 (less than 50% of the OEL); see also para 7.7"
+    oel:
+      value: null             # TODO: H2S occupational exposure limit, ppm
+      basis: null             # TODO: e.g. 8-hour TWA
+      source: TODO            # TODO: named exposure-limit source (open question in build plan)
+
+  - id: co_below_half_oel
+    input: CO
+    unit: ppm
+    check: less_than_fraction_of_oel
+    fraction: 0.5
+    fraction_source: "MSC.581(110) annex para 7.4.4 (less than 50% of the OEL); see also para 7.7"
+    oel:
+      value: null             # TODO: CO occupational exposure limit, ppm
+      basis: null             # TODO: e.g. 8-hour TWA
+      source: TODO            # TODO: named exposure-limit source (open question in build plan)
