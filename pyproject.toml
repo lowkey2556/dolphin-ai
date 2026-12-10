@@ -14,7 +14,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.2", "httpx>=0.27"]
-docs = ["pymupdf>=1.24"]
+docs = ["pymupdf>=1.24", "markdown>=3.6"]
 
 [tool.setuptools]
 packages = ["contracts", "blocks", "rules", "records", "knowledge", "api"]
