@@ -1,0 +1,111 @@
+"""Ingestion, index consistency and hybrid search. Uses the tiny HashEmbedder
+so no model download is needed; the real-model eval is tests/test_search_eval.py."""
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from knowledge import index as faiss_index
+from knowledge.check import check_index
+from knowledge.ingest import ingest
+from knowledge.models import HashEmbedder, IdentityReranker
+from knowledge.parse import parse_pdf
+from knowledge.search import Searcher
+from records.db import connect
+
+SAMPLES = sorted((Path(__file__).parents[1] / "docs" / "samples").glob("*.pdf"))
+
+
+def test_parse_reads_metadata_sections_and_pages():
+    d = parse_pdf(next(p for p in SAMPLES if "ese-03" in p.name))
+    assert d.doc_id == "SMS-ESE-03" and "gas_testing" in d.tags and d.revision == "SAMPLE 0.1"
+    by_section = {c.section: c for c in d.chunks}
+    assert by_section["3.2"].heading == "3 Before testing"
+    assert "Stop ventilation" in by_section["3.2"].text
+    assert by_section["5.1"].page == 2
+    assert all("SAMPLE, not a company SMS" not in c.text for c in d.chunks)
+    assert all("ﬁ" not in c.text for c in d.chunks)   # no "fi" ligatures left
+
+
+@pytest.fixture
+def ingested(db, tmp_path):
+    path = tmp_path / "chunks.faiss"
+    stats = ingest(SAMPLES, embedder=HashEmbedder(), index_path=path)
+    return path, stats
+
+
+def test_ingest_index_ids_equal_chunk_ids(ingested):
+    path, stats = ingested
+    assert stats["documents"] == 5 and stats["chunks"] > 100
+    idx, meta = faiss_index.load(path)
+    with connect() as conn:
+        db_ids = sorted(r["id"] for r in conn.execute("SELECT id FROM chunks").fetchall())
+    assert sorted(faiss_index.ids_in(idx)) == db_ids
+    assert meta == {"model": "test-hash-256", "dim": 256, "count": len(db_ids)}
+    assert check_index(path, model="test-hash-256") == []
+
+
+def test_check_detects_mismatch(ingested):
+    path, _ = ingested
+    with connect() as conn:
+        conn.execute("DELETE FROM chunks WHERE id = (SELECT min(id) FROM chunks)")
+    problems = check_index(path, model="test-hash-256")
+    assert any("count differs" in p for p in problems)
+    assert any("not in chunks table" in p for p in problems)
+    assert any("configured model" in p for p in check_index(path, model="other-model"))
+
+
+def test_reingest_replaces_everything(ingested, tmp_path):
+    path, first = ingested
+    second = ingest(SAMPLES, embedder=HashEmbedder(), index_path=path)
+    assert second["chunks"] == first["chunks"]
+    assert check_index(path, model="test-hash-256") == []
+
+
+def test_failed_embedding_rolls_back(ingested):
+    path, first = ingested
+
+    class Broken(HashEmbedder):
+        def embed_passages(self, texts):
+            raise RuntimeError("model crashed")
+
+    with pytest.raises(RuntimeError):
+        ingest(SAMPLES, embedder=Broken(), index_path=path)
+    assert check_index(path, model="test-hash-256") == []   # old data and index intact
+
+
+def test_hybrid_search_with_tags_and_citations(ingested):
+    path, _ = ingested
+    s = Searcher(embedder=HashEmbedder(), reranker=IdentityReranker(), index_path=path)
+    results = s.search("generators load sharing exhaust temperatures", ["engine_room"], k=3)
+    assert s.mode == "hybrid"
+    assert results and results[0].citation.doc_id == "SMS-ER-01"
+    assert results[0].citation.section == "4.2"
+    assert results[0].citation.page == 1 and results[0].citation.quote
+    assert all(r.citation.doc_id == "SMS-ER-01" for r in results)   # tag filter
+
+
+def test_tag_filter_excludes_other_docs(ingested):
+    path, _ = ingested
+    s = Searcher(embedder=HashEmbedder(), reranker=IdentityReranker(), index_path=path)
+    results = s.search("generators load sharing", ["enclosed_space"], k=5)
+    assert all(r.citation.doc_id != "SMS-ER-01" for r in results)
+
+
+def test_keyword_only_when_index_missing(ingested, tmp_path):
+    s = Searcher(embedder=HashEmbedder(), reranker=IdentityReranker(), index_path=tmp_path / "none.faiss")
+    results = s.search("breathing apparatus EEBD dust masks", ["enclosed_space"], k=3)
+    assert s.mode == "keyword_only"
+    assert results and results[0].citation.doc_id in ("SMS-ESE-01", "SMS-ESE-02")
+
+
+def test_empty_query_returns_nothing(ingested):
+    path, _ = ingested
+    s = Searcher(embedder=HashEmbedder(), reranker=IdentityReranker(), index_path=path)
+    assert s.search("   ", ["enclosed_space"]) == []
+
+
+def test_index_build_rejects_length_mismatch():
+    with pytest.raises(ValueError):
+        faiss_index.build([1, 2], np.zeros((1, 4), dtype="float32"))
