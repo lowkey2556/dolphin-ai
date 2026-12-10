@@ -1,0 +1,65 @@
+# Search DEV set: 20 new questions, written 2026-12-10 with expected answers
+# taken from the documents BEFORE any search was run on them. Search is tuned
+# against this set only; eval_set.yaml (10 questions) is the held-back test set.
+# Same scoring: top result must cite one of the expected doc_id + section pairs.
+questions:
+  - q: What is the most carbon dioxide we can have in the tank before going in?
+    tags: [enclosed_space]
+    expect: [{doc_id: SMS-ESE-03, section: "5.1"}, {doc_id: SMS-ESE-02, section: "4"}]
+  - q: How many sets of gas detectors does the ship need to carry?
+    tags: [enclosed_space]
+    expect: [{doc_id: SMS-ESE-03, section: "2.3"}]
+  - q: Do we have to sample at the top and bottom of the tank?
+    tags: [enclosed_space]
+    expect: [{doc_id: SMS-ESE-03, section: "4.2"}]
+  - q: What happens to the permit if the blower stops?
+    tags: [enclosed_space]
+    expect: [{doc_id: SMS-ESE-02, section: "1.3"}, {doc_id: SMS-ESE-01, section: "6.1"}]
+  - q: Who keeps watch at the manhole while people are inside?
+    tags: [enclosed_space]
+    expect: [{doc_id: SMS-ESE-01, section: "2.5"}, {doc_id: SMS-ESE-01, section: "3.4"}, {doc_id: SMS-ESE-02, section: "3.9"}]
+  - q: We stopped for lunch. Can we go straight back into the space?
+    tags: [enclosed_space]
+    expect: [{doc_id: SMS-ESE-01, section: "6.3"}, {doc_id: SMS-ESE-03, section: "7.2"}]
+  - q: Does a chain locker count as an enclosed space?
+    tags: [enclosed_space]
+    expect: [{doc_id: SMS-ESE-01, section: "2.1"}]
+  - q: What is meant by a connected space?
+    tags: [enclosed_space]
+    expect: [{doc_id: SMS-ESE-01, section: "2.2"}]
+  - q: When is the best time of day to plan a tank entry?
+    tags: [enclosed_space]
+    expect: [{doc_id: SMS-ESE-01, section: "4.5"}]
+  - q: Does the bridge need to know before we open up a tank?
+    tags: [enclosed_space]
+    expect: [{doc_id: SMS-ESE-02, section: "3.10"}]
+  - q: What do we do once the tank job is finished?
+    tags: [enclosed_space]
+    expect: [{doc_id: SMS-ESE-01, section: "8"}, {doc_id: SMS-ESE-02, section: "9"}]
+  - q: During a rescue, should the master get medical advice from ashore?
+    tags: [rescue]
+    expect: [{doc_id: SMS-ESE-04, section: "3.6"}]
+  - q: Who is in charge of the rescue team at the scene?
+    tags: [rescue]
+    expect: [{doc_id: SMS-ESE-04, section: "3.7"}, {doc_id: SMS-ESE-04, section: "3.8"}, {doc_id: SMS-ESE-04, section: "4"}]
+  - q: How often do we drill enclosed space rescues?
+    tags: [rescue]
+    expect: [{doc_id: SMS-ESE-04, section: "5.1"}]
+  - q: What should be posted at the gangway about enclosed spaces when in port?
+    tags: [rescue]
+    expect: [{doc_id: SMS-ESE-04, section: "6.1"}]
+  - q: What protective clothing do I wear for my engine room round?
+    tags: [engine_room]
+    expect: [{doc_id: SMS-ER-01, section: "3.3"}]
+  - q: What do I check in the steering flat?
+    tags: [engine_room]
+    expect: [{doc_id: SMS-ER-01, section: "4.6"}]
+  - q: Who sets how often engine room rounds are done?
+    tags: []
+    expect: [{doc_id: SMS-ER-01, section: "2.1"}]
+  - q: What should I look at on the boiler?
+    tags: [engine_room]
+    expect: [{doc_id: SMS-ER-01, section: "4.4"}]
+  - q: The engine room is on UMS. What do I do before starting my round?
+    tags: [engine_room]
+    expect: [{doc_id: SMS-ER-01, section: "3.4"}]
