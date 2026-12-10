@@ -1,0 +1,124 @@
+"""The hand-written ESE config end to end on the real blocks, via the fake runtime."""
+
+from pathlib import Path
+
+import pytest
+import yaml
+
+from blocks.library import RuleCheck, SearchDocs, default_blocks
+from blocks.validate import validate_config
+from contracts.models import AgentConfig, Citation, SearchResult
+from fakeruntime.runner import MAX_PASSES_PER_STEP, FakeRuntime
+
+ROOT = Path(__file__).parents[1]
+CONFIG = AgentConfig.model_validate(yaml.safe_load((ROOT / "configs" / "ese_entry_m1.yaml").read_text(encoding="utf-8")))
+GOOD = {"O2": 20.9, "CO2": 0.1, "LFL": 0, "H2S": 0, "CO": 0}
+OFFICER = {"user_id": "2", "username": "dev_master", "roles": ["master", "officer"]}
+ALL_PRECONDITIONS = ["risk_assessed", "isolated", "ventilated", "vent_stopped", "rescue_ready", "comms"]
+
+
+def fake_search(query, tags, k):
+    return [SearchResult(text="3 Before testing: 3.2 Stop ventilation ...", score=0.9,
+                         citation=Citation(doc_id="SMS-ESE-03", section="3.2", page=1, quote="Stop ventilation"))]
+
+
+@pytest.fixture
+def fixture_rules(tmp_path):
+    """Rule set copy with TEST-ONLY OELs, so the GO path can be exercised."""
+    data = yaml.safe_load((ROOT / "rules" / "ese_atmosphere_v1.yaml").read_text(encoding="utf-8"))
+    for r in data["rules"]:
+        if r["input"] in ("H2S", "CO"):
+            r["oel"] = {"value": 10, "basis": "TEST", "source": "TEST FIXTURE ONLY"}
+    (tmp_path / "ese_atmosphere_v1.yaml").write_text(yaml.safe_dump(data), encoding="utf-8")
+    return tmp_path
+
+
+def runtime(rules_dir=None):
+    audit = []
+    blocks = default_blocks(search_docs=SearchDocs(search_fn=fake_search),
+                            **({"rule_check": RuleCheck(rules_dir=rules_dir)} if rules_dir else {}))
+    return FakeRuntime(blocks=blocks, audit=audit.append), audit
+
+
+def test_config_is_valid():
+    assert validate_config(CONFIG) == []
+
+
+def test_full_entry_with_gas_retest_loop_escalation_and_approval(fixture_rules):
+    rt, audit = runtime(fixture_rules)
+    run = rt.start(CONFIG, user_id="1", user_roles=["officer"])
+    assert run.status == "waiting_input" and run.current == "space_details"
+    rt.send(run.run_id, {"values": {"space_name": "No. 2 DB tank", "reason": "Inspection",
+                                    "entrants": "A, B", "attendant": "C"}})
+    rt.send(run.run_id, {"ticked": ALL_PRECONDITIONS})
+    assert run.outputs["how_to_test"]["results"][0]["citation"]["section"] == "3.2"
+    assert run.current == "gas_readings"
+
+    rt.send(run.run_id, {"values": {**GOOD, "O2": 19.5}})            # bad reading -> NO-GO
+    assert run.current == "escalate_officer" and run.status == "waiting_event"
+    assert run.history[-2]["outcome"] == "fail" and "NO-GO" in run.history[-2]["message"]
+    rt.send(run.run_id, {"timeout": True, "by": None})               # officer slow: re-escalate
+    assert run.current == "escalate_officer" and run.status == "waiting_event"
+    rt.send(run.run_id, {"ack": True, "by": OFFICER})                # acknowledged -> retest
+    assert run.current == "gas_readings"
+
+    rt.send(run.run_id, {"values": GOOD})                            # GO
+    assert run.current == "permit_approval" and run.status == "waiting_input"
+    rt.send(run.run_id, {"decision": "approve", "by": {"user_id": "1", "username": "me", "roles": ["officer"]}})
+    assert run.current == "permit_approval"                          # can't approve own request
+    rt.send(run.run_id, {"decision": "approve", "by": OFFICER})
+    assert "Enclosed space entry permit record" in run.outputs["permit_record"]["document"]
+    assert run.current == "work_status"
+
+    rt.send(run.run_id, {"ticked": []})                              # still working -> retest timer
+    assert run.current == "retest_due" and run.prompt["for_event"] == "timer"
+    rt.send(run.run_id, {"timeout": True})
+    assert run.current == "retest_readings"
+    rt.send(run.run_id, {"values": GOOD})
+    assert run.current == "work_status"
+    rt.send(run.run_id, {"ticked": ["finished"]})
+    assert run.status == "finished"
+    assert run.outputs["close_record"]["document"].startswith("# Gas test record")
+
+    steps = [h["step"] for h in run.history]
+    assert steps.count("gas_readings") == 2 and steps.count("escalate_officer") == 2
+    assert audit[0].step == "run_started" and audit[-1].step == "run_finished"
+    assert len(audit) == len(run.history) + 2 + 3                    # + start/finish + 3 wait resumes
+    assert all(e.run_id == run.run_id and e.agent_id == "ese_entry_m1" for e in audit)
+
+
+def test_real_rule_set_is_no_go_until_oel_chosen():
+    rt, _ = runtime()
+    run = rt.start(CONFIG, user_id="1", user_roles=["officer"])
+    rt.send(run.run_id, {"values": {"space_name": "x", "reason": "y", "entrants": "a", "attendant": "b"}})
+    rt.send(run.run_id, {"ticked": ALL_PRECONDITIONS})
+    rt.send(run.run_id, {"values": GOOD})
+    assert run.current == "escalate_officer"
+    assert "NOT CONFIGURED" in run.outputs["atmosphere_check"]["results"][3]["message"]
+
+
+def test_failed_precondition_escalates():
+    rt, _ = runtime()
+    run = rt.start(CONFIG, user_id="1", user_roles=["crew"])
+    rt.send(run.run_id, {"values": {"space_name": "x", "reason": "y", "entrants": "a", "attendant": "b"}})
+    rt.send(run.run_id, {"ticked": ["risk_assessed"]})
+    assert run.current == "escalate_officer"
+
+
+def test_loop_cap_stops_endless_reescalation():
+    rt, _ = runtime()
+    run = rt.start(CONFIG, user_id="1", user_roles=["crew"])
+    rt.send(run.run_id, {"values": {"space_name": "x", "reason": "y", "entrants": "a", "attendant": "b"}})
+    rt.send(run.run_id, {"ticked": []})
+    for _ in range(MAX_PASSES_PER_STEP):
+        rt.send(run.run_id, {"timeout": True})
+    assert run.status == "stopped" and "Loop cap" in run.message
+
+
+def test_sending_to_finished_run_is_refused(fixture_rules):
+    rt, _ = runtime(fixture_rules)
+    cfg = CONFIG.model_copy(update={"steps": [CONFIG.steps[-1].model_copy(update={"next": None})]})
+    run = rt.start(cfg, user_id="1", user_roles=["crew"])
+    assert run.status == "finished"
+    with pytest.raises(ValueError):
+        rt.send(run.run_id, {"ack": True})
