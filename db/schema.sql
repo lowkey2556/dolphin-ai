@@ -1,0 +1,63 @@
+-- Person A tables: users, audit log, documents, chunks. Idempotent.
+
+CREATE TABLE IF NOT EXISTS users (
+    id            serial PRIMARY KEY,
+    username      text UNIQUE NOT NULL,
+    password_hash text NOT NULL,
+    roles         text[] NOT NULL DEFAULT '{}',
+    active        boolean NOT NULL DEFAULT true,
+    created_at    timestamptz NOT NULL DEFAULT now()
+);
+
+-- Append-only audit log with a hash chain: each row's hash covers the
+-- previous row's hash, so a changed or removed row breaks the chain.
+CREATE TABLE IF NOT EXISTS audit_log (
+    id          bigserial PRIMARY KEY,
+    run_id      text NOT NULL,
+    user_id     text NOT NULL,
+    agent_id    text NOT NULL,
+    step        text NOT NULL,
+    payload     jsonb NOT NULL,
+    at          timestamptz NOT NULL,
+    recorded_at timestamptz NOT NULL DEFAULT now(),
+    prev_hash   text NOT NULL,
+    hash        text NOT NULL UNIQUE
+);
+CREATE INDEX IF NOT EXISTS audit_log_run ON audit_log (run_id);
+
+CREATE OR REPLACE FUNCTION audit_log_no_change() RETURNS trigger AS $$
+BEGIN
+    RAISE EXCEPTION 'audit_log is append-only (% refused)', TG_OP;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS audit_log_append_only ON audit_log;
+CREATE TRIGGER audit_log_append_only BEFORE UPDATE OR DELETE ON audit_log
+    FOR EACH ROW EXECUTE FUNCTION audit_log_no_change();
+DROP TRIGGER IF EXISTS audit_log_no_truncate ON audit_log;
+CREATE TRIGGER audit_log_no_truncate BEFORE TRUNCATE ON audit_log
+    FOR EACH STATEMENT EXECUTE FUNCTION audit_log_no_change();
+
+CREATE TABLE IF NOT EXISTS documents (
+    doc_id      text PRIMARY KEY,
+    title       text NOT NULL,
+    tags        text[] NOT NULL DEFAULT '{}',
+    revision    text,
+    source_path text NOT NULL,
+    sha256      text NOT NULL,
+    ingested_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- chunks.id is also the FAISS vector id (IndexIDMap).
+CREATE TABLE IF NOT EXISTS chunks (
+    id       bigserial PRIMARY KEY,
+    doc_id   text NOT NULL REFERENCES documents (doc_id) ON DELETE CASCADE,
+    section  text NOT NULL,            -- e.g. "4.2"
+    heading  text NOT NULL,            -- e.g. "4 How to test"
+    page     int,
+    text     text NOT NULL,
+    tags     text[] NOT NULL DEFAULT '{}',
+    tsv      tsvector GENERATED ALWAYS AS (to_tsvector('english', heading || ' ' || text)) STORED
+);
+CREATE INDEX IF NOT EXISTS chunks_tsv ON chunks USING gin (tsv);
+CREATE INDEX IF NOT EXISTS chunks_tags ON chunks USING gin (tags);
