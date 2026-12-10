@@ -1,36 +1,68 @@
-"""FastAPI app (Person A's endpoints for M0). Person B adds builder/runtime routes."""
+"""FastAPI app: Person A's endpoints. Person B adds builder, runtime and app routes.
+
+The /runs endpoints use the fake runtime (in memory) until Person B's
+LangGraph runtime replaces it.
+"""
 
 import os
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 
 import yaml
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Query
+from pydantic import BaseModel
 
+from api.deps import current_user, require_roles
 from blocks.registry import list_blocks
 from blocks.validate import validate_config
-from contracts.models import AgentConfig, BlockSpec, RuleSetSpec
+from contracts.models import AgentConfig, AuditEvent, BlockSpec, RuleSetSpec, SearchResult
+from fakeruntime.runner import FakeRuntime
+from records.audit import read_audit, verify_chain, write_audit
+from records.auth import AuthError, User, authenticate, create_token
 from rules.registry import list_rule_sets
 from stubs.runner import run_stub
 
 CONFIGS = Path(__file__).resolve().parents[1] / "configs"
+SUPERVISORS = ("officer", "master", "admin")
+PREVIEW_ROLES = ("builder", "officer", "master", "admin")   # may run draft configs
 
-app = FastAPI(title="Dolphin agent builder API", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    if os.environ.get("DATABASE_URL"):
+        from records.db import init_db
+        init_db()
+    yield
+
+
+app = FastAPI(title="Dolphin agent builder API", version="0.2.0", lifespan=lifespan)
+runtime = FakeRuntime(audit=write_audit)
+
+
+def load_config(config_id: str) -> AgentConfig:
+    path = CONFIGS / f"{config_id}.yaml"
+    if not config_id.isidentifier() or not path.exists():
+        raise HTTPException(404, f"no config '{config_id}'")
+    return AgentConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
 
 
 @app.get("/health")
 def health() -> dict:
     db = "not configured"
-    url = os.environ.get("DATABASE_URL")
-    if url:
+    if os.environ.get("DATABASE_URL"):
         import psycopg
+        from records.db import connect
         try:
-            with psycopg.connect(url, connect_timeout=3) as conn:
+            with connect(connect_timeout=3) as conn:
                 conn.execute("SELECT 1")
             db = "ok"
         except psycopg.Error as exc:
             db = f"error: {exc.__class__.__name__}"
     return {"api": "ok", "database": db}
 
+
+# --- registries (read by the builder) ---
 
 @app.get("/blocks", response_model=list[BlockSpec])
 def blocks() -> list[BlockSpec]:
@@ -42,13 +74,113 @@ def rule_sets() -> list[RuleSetSpec]:
     return list_rule_sets()
 
 
+# --- logins ---
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+@app.post("/auth/login")
+def login(body: LoginRequest) -> dict:
+    try:
+        user = authenticate(body.username, body.password)
+    except AuthError as exc:
+        raise HTTPException(401, str(exc)) from exc
+    write_audit(AuditEvent(run_id="auth", user_id=str(user.id), agent_id="-", step="login",
+                           payload={"username": user.username, "roles": user.roles},
+                           at=datetime.now(timezone.utc)))
+    return {"access_token": create_token(user), "token_type": "bearer", "roles": user.roles}
+
+
+@app.get("/auth/me", response_model=User)
+def me(user: User = Depends(current_user)) -> User:
+    return user
+
+
+# --- search ---
+
+@app.get("/search", response_model=list[SearchResult])
+def search_docs(q: str, tags: list[str] = Query(default=[]), k: int = Query(default=5, ge=1, le=10),
+                user: User = Depends(current_user)) -> list[SearchResult]:
+    from knowledge.search import search
+    return search(q, tags, k)
+
+
+# --- runs (fake runtime) ---
+
+class StartRun(BaseModel):
+    config_id: str
+
+
+@app.post("/runs")
+def start_run(body: StartRun, user: User = Depends(current_user)) -> dict:
+    config = load_config(body.config_id)
+    errors = validate_config(config)
+    if errors:
+        raise HTTPException(422, {"errors": errors})
+    if not set(user.roles) & set(config.roles_allowed):
+        raise HTTPException(403, f"agent is for roles {config.roles_allowed}")
+    if config.status != "published" and not set(user.roles) & set(PREVIEW_ROLES):
+        raise HTTPException(403, f"agent is {config.status}; crew can only run published agents")
+    return runtime.start(config, user_id=str(user.id), user_roles=user.roles).view()
+
+
+def _get_run(run_id: str):
+    run = runtime.runs.get(run_id)
+    if run is None:
+        raise HTTPException(404, "no such run")
+    return run
+
+
+@app.get("/runs/{run_id}")
+def get_run(run_id: str, user: User = Depends(current_user)) -> dict:
+    run = _get_run(run_id)
+    if run.user_id != str(user.id) and not set(user.roles) & set(SUPERVISORS):
+        raise HTTPException(403, "not your run")
+    return run.view()
+
+
+@app.post("/runs/{run_id}/events")
+def send_event(run_id: str, event: dict, user: User = Depends(current_user)) -> dict:
+    run = _get_run(run_id)
+    if run.current is None:
+        raise HTTPException(409, f"run is {run.status}")
+    step = next(s for s in run.config.steps if s.id == run.current)
+    owner = run.user_id == str(user.id)
+    if run.status == "waiting_event":
+        allowed = set(step.settings.get("to_roles", [])) | set(SUPERVISORS)
+        if not owner and not set(user.roles) & allowed:
+            raise HTTPException(403, "not allowed to answer this wait")
+    elif step.block != "approval" and not owner:
+        raise HTTPException(403, "only the person running the agent can enter this step")
+    # "by" always comes from the token; a client-supplied "by" is overwritten.
+    event = {**event, "by": {"user_id": str(user.id), "username": user.username, "roles": user.roles}}
+    try:
+        return runtime.send(run_id, event).view()
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+# --- audit ---
+
+@app.get("/audit")
+def audit(run_id: str | None = None, user: User = Depends(require_roles(*SUPERVISORS))) -> list[dict]:
+    return read_audit(run_id)
+
+
+@app.get("/audit/verify")
+def audit_verify(user: User = Depends(require_roles("admin"))) -> dict:
+    ok, msg = verify_chain()
+    return {"ok": ok, "message": msg}
+
+
+# --- M0 smoke test ---
+
 @app.post("/stub/run/{config_id}")
 def stub_run(config_id: str) -> dict:
-    """M0 smoke test: validate a config from configs/ and run it on stub blocks."""
-    path = CONFIGS / f"{config_id}.yaml"
-    if not config_id.isidentifier() or not path.exists():
-        raise HTTPException(404, f"no config '{config_id}'")
-    config = AgentConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+    """Validate a config from configs/ and run it on stub blocks."""
+    config = load_config(config_id)
     errors = validate_config(config)
     if errors:
         raise HTTPException(422, {"errors": errors})
