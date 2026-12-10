@@ -1,6 +1,8 @@
 FROM python:3.11-slim
 
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
+# PYTHONPATH=/app: import our packages from the source tree, which also holds
+# their data files (db/schema.sql, rules/*.yaml, templates, quiz banks).
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/app \
     HF_HOME=/models INDEX_PATH=/app/data/index/chunks.faiss
 WORKDIR /app
 
