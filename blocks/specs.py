@@ -1,0 +1,260 @@
+"""BlockSpecs for the 8 blocks in the library (Person A publishes, the builder reads).
+
+Settings schemas deliberately have no place for a safety threshold. Limits
+live only in approved rule-set files (rules/*.yaml) and are referenced by id.
+Every schema sets additionalProperties: false, so a config that tries to add
+e.g. "min_oxygen": 18 fails validation.
+"""
+
+from contracts.models import BlockSpec
+
+SCHEMA = "https://json-schema.org/draft/2020-12/schema"
+
+STEP_ID = {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}
+ROLE = {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}
+TAG = {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}
+RULE_SET_ID = {"type": "string", "pattern": "^[a-z][a-z0-9_]*_v[0-9]+$"}
+
+# Fixed report templates; the template block can only use one of these.
+TEMPLATE_IDS = ["ese_entry_permit", "gas_test_record", "training_record", "run_summary"]
+
+ASK_INPUTS = BlockSpec(
+    type="ask_inputs",
+    description=(
+        "Ask the user for one or more values, such as the space name, the names of "
+        "the entrants, or gas meter readings. Each field has a name, a label shown "
+        "to the user, and a type (text, number, choice, yes_no or date). Use it for "
+        "anything the agent needs to know from the person running it. For gas "
+        "readings, name the fields exactly as the rule set's inputs (O2, CO2, LFL, "
+        "H2S, CO) so the rule check can read them."
+    ),
+    settings_schema={
+        "$schema": SCHEMA,
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["fields"],
+        "properties": {
+            "intro": {"type": "string", "description": "Short text shown above the fields."},
+            "fields": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["name", "label", "type"],
+                    "properties": {
+                        "name": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$"},
+                        "label": {"type": "string"},
+                        "type": {"enum": ["text", "number", "choice", "yes_no", "date"]},
+                        "unit": {"type": "string", "description": "e.g. '% vol', 'ppm', '% LFL'"},
+                        "choices": {"type": "array", "items": {"type": "string"}, "minItems": 2},
+                        "required": {"type": "boolean", "default": True},
+                    },
+                },
+            },
+        },
+    },
+    safety_critical=False,
+)
+
+SEARCH_DOCS = BlockSpec(
+    type="search_docs",
+    description=(
+        "Search the approved ship documents (SMS procedures, forms, guidance) and "
+        "answer with the matching passages and their citations (document, section, "
+        "page). Limit the search with document tags, e.g. 'enclosed_space' or "
+        "'engine_room'. Use it whenever the agent must tell the user what a "
+        "procedure says; never answer procedure questions without it."
+    ),
+    settings_schema={
+        "$schema": SCHEMA,
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["tags"],
+        "properties": {
+            "query": {
+                "type": "string",
+                "description": "Fixed question to search for. Leave out to use the user's question at run time.",
+            },
+            "tags": {"type": "array", "items": TAG, "minItems": 1},
+            "k": {"type": "integer", "minimum": 1, "maximum": 10, "default": 5},
+        },
+    },
+    safety_critical=False,
+)
+
+RULE_CHECK = BlockSpec(
+    type="rule_check",
+    description=(
+        "Check readings against an approved rule set, for example gas readings "
+        "against the enclosed space atmosphere rule set. Give the rule set by its "
+        "id and the step that collected the readings. The result is pass or fail "
+        "per rule, with the source of each limit. Never put limit numbers here: "
+        "the limits come only from the approved rule-set file. A missing reading "
+        "fails. Use 'next' with pass and fail branches after this step."
+    ),
+    settings_schema={
+        "$schema": SCHEMA,
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["rule_set", "readings_from"],
+        "properties": {
+            "rule_set": RULE_SET_ID,
+            "readings_from": {**STEP_ID, "description": "Id of the ask_inputs step that collected the readings."},
+        },
+    },
+    safety_critical=True,
+)
+
+CHECKLIST = BlockSpec(
+    type="checklist",
+    description=(
+        "Show a list of items the user must tick off, such as permit preconditions "
+        "(space isolated, ventilated, rescue team ready). Each item has an id and "
+        "text. If any required item is not ticked, the step fails. Use 'next' with "
+        "pass and fail branches after this step."
+    ),
+    settings_schema={
+        "$schema": SCHEMA,
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["title", "items"],
+        "properties": {
+            "title": {"type": "string"},
+            "items": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["id", "text"],
+                    "properties": {
+                        "id": STEP_ID,
+                        "text": {"type": "string"},
+                        "required": {"type": "boolean", "default": True},
+                        "source_tag": {**TAG, "description": "Document tag the item comes from, for citation."},
+                    },
+                },
+            },
+        },
+    },
+    safety_critical=False,
+)
+
+QUIZ = BlockSpec(
+    type="quiz",
+    description=(
+        "Ask the user multiple-choice questions to train or test them, for example "
+        "junior engineers on engine room inspections. Questions are either written "
+        "into the settings or drawn from documents with the given tags. Each answer "
+        "is explained with a citation. Use it for learning agents."
+    ),
+    settings_schema={
+        "$schema": SCHEMA,
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["title", "source"],
+        "properties": {
+            "title": {"type": "string"},
+            "source": {"enum": ["fixed", "from_docs"]},
+            "tags": {"type": "array", "items": TAG, "description": "Needed when source is from_docs."},
+            "num_questions": {"type": "integer", "minimum": 1, "maximum": 30, "default": 5},
+            "pass_mark_percent": {"type": "integer", "minimum": 0, "maximum": 100, "default": 80},
+            "questions": {
+                "type": "array",
+                "description": "Needed when source is fixed.",
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["text", "choices", "answer_index"],
+                    "properties": {
+                        "text": {"type": "string"},
+                        "choices": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 6},
+                        "answer_index": {"type": "integer", "minimum": 0},
+                        "explanation": {"type": "string"},
+                    },
+                },
+            },
+        },
+        "allOf": [
+            {"if": {"properties": {"source": {"const": "fixed"}}},
+             "then": {"required": ["questions"]}},
+            {"if": {"properties": {"source": {"const": "from_docs"}}},
+             "then": {"required": ["tags"]}},
+        ],
+    },
+    safety_critical=False,
+)
+
+APPROVAL = BlockSpec(
+    type="approval",
+    description=(
+        "Stop and wait until a person in one of the given roles approves, for "
+        "example a responsible officer signing an entry permit. The run pauses "
+        "(use a wait for 'approval') and continues on 'pass' if approved or 'fail' "
+        "if rejected. The approver's name, role and time are recorded."
+    ),
+    settings_schema={
+        "$schema": SCHEMA,
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["approver_roles", "subject"],
+        "properties": {
+            "approver_roles": {"type": "array", "items": ROLE, "minItems": 1},
+            "subject": {"type": "string", "description": "What is being approved, e.g. 'Entry permit for No. 2 ballast tank'."},
+            "show_steps": {
+                "type": "array", "items": STEP_ID,
+                "description": "Steps whose results the approver sees before deciding.",
+            },
+        },
+    },
+    safety_critical=True,
+)
+
+ESCALATE = BlockSpec(
+    type="escalate",
+    description=(
+        "Alert people in the given roles, for example the officer of the watch "
+        "when a gas reading fails or the attendant raises the alarm. Add a wait "
+        "for 'escalation_ack' with a timeout to go to another step if nobody "
+        "acknowledges in time."
+    ),
+    settings_schema={
+        "$schema": SCHEMA,
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["to_roles", "message"],
+        "properties": {
+            "to_roles": {"type": "array", "items": ROLE, "minItems": 1},
+            "message": {"type": "string"},
+            "severity": {"enum": ["info", "urgent", "emergency"], "default": "urgent"},
+            "include_steps": {"type": "array", "items": STEP_ID},
+        },
+    },
+    safety_critical=True,
+)
+
+TEMPLATE = BlockSpec(
+    type="template",
+    description=(
+        "Fill a fixed report template with results from earlier steps, such as the "
+        "entry permit record, the gas test record, a training record or a run "
+        "summary. The wording of the template is fixed; only the collected values "
+        "are filled in. Works offline."
+    ),
+    settings_schema={
+        "$schema": SCHEMA,
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["template_id"],
+        "properties": {
+            "template_id": {"enum": TEMPLATE_IDS},
+            "fields_from": {"type": "array", "items": STEP_ID},
+        },
+    },
+    safety_critical=False,
+)
+
+BLOCK_SPECS: list[BlockSpec] = [
+    ASK_INPUTS, SEARCH_DOCS, RULE_CHECK, CHECKLIST, QUIZ, APPROVAL, ESCALATE, TEMPLATE,
+]
