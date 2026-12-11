@@ -1,3 +1,4 @@
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,7 @@ from blocks.registry import list_blocks
 from contracts.models import Citation, SearchResult
 from knowledge.parse import parse_pdf
 
+IN_DATE = (date.today() + timedelta(days=60)).isoformat()
 GAS_FIELDS = [{"name": g, "label": g, "type": "number"} for g in ("O2", "CO2", "LFL", "H2S", "CO")]
 
 
@@ -47,13 +49,31 @@ def test_ask_inputs_types():
 
 # rule_check
 def test_rule_check_go_and_no_go(tmp_path):
-    readings = {"gas": {"values": {"O2": 20.9, "CO2": 0.1, "LFL": 0, "H2S": 0, "CO": 0}}}
+    readings = {"gas": {"values": {"O2": 20.9, "CO2": 0.1, "LFL": 0, "H2S": 0, "CO": 0,
+                                   "calibration_valid_until": IN_DATE}}}
     out = RuleCheck().run({"rule_set": "ese_atmosphere_v1", "readings_from": "gas"}, state(outputs=readings))
     assert out.outcome == "pass" and out.output["go"] is True
     # H2S at 2.5 ppm is 50% of the EH40 2020 limit (5 ppm): must be below, so NO-GO.
     readings["gas"]["values"]["H2S"] = 2.5
     out = RuleCheck().run({"rule_set": "ese_atmosphere_v1", "readings_from": "gas"}, state(outputs=readings))
     assert out.outcome == "fail" and out.message.startswith("NO-GO") and out.output["go"] is False
+
+
+@pytest.mark.parametrize("valid_until,status", [
+    ((date.today() + timedelta(days=2)).isoformat(), "pass"),
+    ((date.today() - timedelta(days=2)).isoformat(), "fail"),       # overdue
+    (None, "missing"),
+    ("not a date", "missing"),
+])
+def test_rule_check_detector_calibration(valid_until, status):
+    values = {"O2": 20.9, "CO2": 0.1, "LFL": 0, "H2S": 0, "CO": 0, "CAL_DAYS_LEFT": 999}  # a typed count is ignored
+    if valid_until is not None:
+        values["calibration_valid_until"] = valid_until
+    out = RuleCheck().run({"rule_set": "ese_atmosphere_v1", "readings_from": "gas"},
+                          state(outputs={"gas": {"values": values}}))
+    cal = next(r for r in out.output["results"] if r["rule_id"] == "detector_calibration_in_date")
+    assert cal["status"] == status
+    assert out.output["go"] is (status == "pass")
 
 
 def test_rule_check_missing_step_and_unknown_set():

@@ -53,6 +53,8 @@ steps:
         - {name: LFL, label: Flammable gas, type: number, unit: "% LFL"}
         - {name: H2S, label: Hydrogen sulphide, type: number, unit: ppm}
         - {name: CO, label: Carbon monoxide, type: number, unit: ppm}
+        - {name: detector_id, label: Gas detector ID, type: text}
+        - {name: calibration_valid_until, label: Detector calibration valid until, type: date}
     next: atmosphere_check
 
   - id: atmosphere_check
@@ -115,6 +117,8 @@ steps:
         - {name: LFL, label: Flammable gas, type: number, unit: "% LFL"}
         - {name: H2S, label: Hydrogen sulphide, type: number, unit: ppm}
         - {name: CO, label: Carbon monoxide, type: number, unit: ppm}
+        - {name: detector_id, label: Gas detector ID, type: text}
+        - {name: calibration_valid_until, label: Detector calibration valid until, type: date}
     next: retest_check
 
   - id: retest_check

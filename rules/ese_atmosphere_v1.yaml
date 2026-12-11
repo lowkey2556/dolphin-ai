@@ -12,14 +12,14 @@
 # reference this file by id and never copy a number from it.
 
 id: ese_atmosphere_v1
-version: "0.2.0-draft"
+version: "0.3.0-draft"
 status: draft                 # draft | approved; check_rules refuses drafts outside tests
 approved_by: null             # TODO: officer/role who approves this rule set
 description: >
   Pre-entry atmosphere readings for an enclosed space. All rules must pass,
   as steady readings, before entry. A missing reading fails.
 source_document: "IMO resolution MSC.581(110), annex"
-inputs: [O2, CO2, LFL, H2S, CO]
+inputs: [O2, CO2, LFL, H2S, CO, CAL_DAYS_LEFT]
 missing_reading: fail
 
 rules:
@@ -69,3 +69,11 @@ rules:
       value: 20
       basis: 8-hour TWA
       source: "UK HSE EH40/2005 Workplace exposure limits, Fourth Edition 2020, Table 1 (carbon monoxide, CAS 630-08-0)"
+
+  - id: detector_calibration_in_date
+    input: CAL_DAYS_LEFT        # the rule_check block works this out from the "calibration valid until" date
+    unit: days
+    check: at_least
+    value: 0                    # valid on the day of the test; the interval itself is the maker's
+    allow_negative: true        # negative = overdue, so FAIL (not "invalid")
+    source: "MSC.581(110) annex para 7.2 (testing with properly calibrated equipment, following the manufacturers' instructions)"

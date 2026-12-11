@@ -55,7 +55,8 @@ def test_run_roles_and_audit(client):
 
     send({"values": {"space_name": "No. 2 DB", "reason": "survey", "entrants": "A", "attendant": "B"}})
     send({"ticked": ["risk_assessed", "isolated", "ventilated", "vent_stopped", "rescue_ready", "comms"]})
-    v = send({"values": {"O2": 20.9, "CO2": 0.1, "LFL": 0, "H2S": 3, "CO": 0}})
+    v = send({"values": {"O2": 20.9, "CO2": 0.1, "LFL": 0, "H2S": 3, "CO": 0, "detector_id": "GAS-001",
+                         "calibration_valid_until": "2099-01-01"}})
     # H2S 3 ppm is above the 2.5 ppm entry limit -> NO-GO and escalation
     assert v["current_step"] == "escalate_officer" and v["status"] == "waiting_event"
     assert client.post(f"/runs/{rid}/events", json={"ack": True}, headers=crew).status_code == 403
