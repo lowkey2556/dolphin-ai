@@ -1,0 +1,48 @@
+# Quiz bank for tag engine_room. Every answer cites SMS-ER-01 (SAMPLE).
+# Questions test the procedure, not machinery limits (those are in makers' manuals).
+questions:
+  - text: Before starting engine room rounds, what should you read first?
+    choices: [The engine room log and the previous watch's handover notes, The maker's manual for every machine, The cargo plan, Nothing; start straight away]
+    answer_index: 0
+    explanation: Read the log and handover notes so you know what changed on the last watch.
+    citation: {doc_id: SMS-ER-01, section: "3.1", page: 1, quote: "Read the engine room log and the handover notes from the previous watch."}
+  - text: What should you do with equipment that is isolated for maintenance?
+    choices: [Test-run it to check the repair, Do not operate it, Restart it if the alarm clears, Ask a rating to check it]
+    answer_index: 1
+    explanation: Isolated equipment must not be operated during rounds.
+    citation: {doc_id: SMS-ER-01, section: "3.2", page: 1, quote: "Do not operate isolated equipment."}
+  - text: Why follow the same route on every round?
+    choices: [It is shorter, So nothing is missed, The chief engineer can track you, It saves fuel]
+    answer_index: 1
+    explanation: A fixed route makes sure every item is checked every time.
+    citation: {doc_id: SMS-ER-01, section: "4", page: 1, quote: "Follow the same route every time so nothing is missed."}
+  - text: Where do the normal ranges for main engine pressures and temperatures come from?
+    choices: [This procedure, The maker's manual, The bridge, The last reading taken]
+    answer_index: 1
+    explanation: Normal ranges are in the maker's manual, not in this procedure.
+    citation: {doc_id: SMS-ER-01, section: "4.1", page: 1, quote: "against the normal ranges in the maker's manual"}
+  - text: Which of these is a generator check on rounds?
+    choices: [Load sharing, Cargo hold temperature, Ballast tank soundings, Bridge radar]
+    answer_index: 0
+    explanation: Check generator load sharing, lubricating oil pressure, cooling water and exhaust temperatures.
+    citation: {doc_id: SMS-ER-01, section: "4.2", page: 1, quote: "check load sharing, lubricating oil pressure, cooling water temperature"}
+  - text: You find oil dripping onto a hot surface. What do you do?
+    choices: [Note it for the next watch, Report it immediately, Wipe it and carry on, Ignore it if small]
+    answer_index: 1
+    explanation: Oil leaks, drips onto hot surfaces and blocked drains are reported at once.
+    citation: {doc_id: SMS-ER-01, section: "4.9", page: 2, quote: "report oil leaks, drips onto hot surfaces and blocked drains immediately"}
+  - text: A reading is outside the normal range. What is the first step?
+    choices: [Shut down the machine, Recheck it, then report to the duty engineer, Write it in the log only, Adjust the gauge]
+    answer_index: 1
+    explanation: Recheck the reading, then report to the duty engineer at once.
+    citation: {doc_id: SMS-ER-01, section: "5.1", page: 2, quote: "recheck it, then report to the duty engineer at once"}
+  - text: There is a fire in the engine room. What comes first?
+    choices: [Report to the chief engineer, Raise the alarm, Fight it alone, Finish the round]
+    answer_index: 1
+    explanation: For fire, flooding or a serious leak, raise the alarm first, then report.
+    citation: {doc_id: SMS-ER-01, section: "5.2", page: 2, quote: "raise the alarm first, then report"}
+  - text: Can you enter a crankcase during routine rounds?
+    choices: [Yes if the engine is stopped, No; it is an enclosed space and needs a permit, Yes with a torch, Yes if the duty engineer agrees verbally]
+    answer_index: 1
+    explanation: Crankcases are enclosed spaces; entry needs a permit under SMS-ESE-01.
+    citation: {doc_id: SMS-ER-01, section: "5.3", page: 2, quote: "Entry needs a permit under SMS-ESE-01."}

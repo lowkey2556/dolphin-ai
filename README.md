@@ -7,27 +7,38 @@ See [docs/build-plan.md](docs/build-plan.md) for scope, contracts and milestones
 | Folder | Owner | What |
 | --- | --- | --- |
 | `contracts/` | shared | Day-one Pydantic models and function signatures (change only by joint PR) |
-| `blocks/` | Person A | BlockSpecs, block registry, config validator |
-| `rules/` | Person A | Approved rule-set files and their loader |
-| `knowledge/` | Person A | Parsing, embeddings, FAISS, search (M1) |
-| `records/` | Person A | JWT logins, roles, audit log (M1) |
+| `blocks/` | Person A | BlockSpecs, `Block.run()` interface (`base.py`, proposed for contracts), the 8 block implementations, config validator, report templates |
+| `rules/` | Person A | Approved rule-set files, loader, `check_rules()` |
+| `knowledge/` | Person A | PDF parsing, embeddings, FAISS index, hybrid search, eval set, quiz banks |
+| `records/` | Person A | JWT logins and roles, append-only audit log (`write_audit()`) |
+| `fakeruntime/` | Person A | Test runtime that runs any config on the real blocks (replaced by Person B's LangGraph runtime) |
 | `api/` | shared | FastAPI app |
-| `stubs/` | Person A | M0 stub blocks and stub runner |
-| `configs/` | shared | Agent configs (YAML) |
+| `db/` | Person A | PostgreSQL schema |
+| `configs/` | shared | Agent configs (YAML); `dev_users.yaml` holds DEV-ONLY test logins |
 | `docs/samples/` | Person A | SAMPLE SMS documents (Markdown and PDF) |
 
-## Run
+## Run with Docker
+
+Everything runs on CPU. The first ingest downloads the e5-base and bge-reranker-base models (about 2 GB) into the `models` volume. After that, no network is needed.
 
 ```
-docker compose up --build
-curl -X POST localhost:8000/stub/run/stub_ese
+docker compose up -d --build
+docker compose exec api python scripts/seed_users.py
+docker compose exec api sh -c "python -m knowledge.ingest docs/samples/*.pdf"
+docker compose exec api python -m knowledge.check
+docker compose exec api python -m knowledge.evaluate
+docker compose exec api python -m pytest
 ```
 
-Local tests (Python 3.11+):
+API: `POST /auth/login`, `GET /search`, `POST /runs`, `POST /runs/{id}/events`, `GET /audit`, `GET /blocks`, `GET /rule-sets`. Docs at http://localhost:8000/docs.
+
+## Local tests
 
 ```
 python -m venv .venv
-.venv/Scripts/pip install -e ".[dev,docs]"
-.venv/Scripts/python -m pytest
-python scripts/build_sample_pdfs.py
+.venv/Scripts/pip install torch --index-url https://download.pytorch.org/whl/cpu
+.venv/Scripts/pip install -e ".[dev,docs,ml]"
+.venv/Scripts/python -m pytest                       # DB tests skip without DATABASE_URL
 ```
+
+With the compose database running, set `DATABASE_URL=postgresql://dolphin:dolphin_dev_only@localhost:5432/dolphin` to include the DB tests. Set `RUN_SEARCH_EVAL=1` to run the real-model search eval.

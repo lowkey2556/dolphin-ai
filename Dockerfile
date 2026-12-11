@@ -1,8 +1,13 @@
 FROM python:3.11-slim
 
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+# PYTHONPATH=/app: import our packages from the source tree, which also holds
+# their data files (db/schema.sql, rules/*.yaml, templates, quiz banks).
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/app \
+    HF_HOME=/models INDEX_PATH=/app/data/index/chunks.faiss
 WORKDIR /app
 
+# CPU-only PyTorch (no CUDA download), then the rest.
+RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
 COPY pyproject.toml ./
 COPY contracts contracts
 COPY blocks blocks
@@ -11,9 +16,12 @@ COPY records records
 COPY knowledge knowledge
 COPY api api
 COPY stubs stubs
-RUN pip install --no-cache-dir ".[dev]"
+COPY fakeruntime fakeruntime
+RUN pip install --no-cache-dir ".[dev,ml]"
 
+COPY db db
 COPY configs configs
+COPY scripts scripts
 COPY tests tests
 
 EXPOSE 8000

@@ -10,14 +10,20 @@ dependencies = [
     "fastapi>=0.111",
     "uvicorn[standard]>=0.30",
     "psycopg[binary]>=3.2",
+    "pyjwt>=2.8",
+    "pymupdf>=1.24",
+    "numpy>=1.26",
+    "faiss-cpu>=1.8",
 ]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.2", "httpx>=0.27"]
-docs = ["pymupdf>=1.24", "markdown>=3.6"]
+docs = ["markdown>=3.6"]
+# Install CPU-only torch first: pip install torch --index-url https://download.pytorch.org/whl/cpu
+ml = ["sentence-transformers>=3.0"]
 
 [tool.setuptools]
-packages = ["contracts", "blocks", "rules", "records", "knowledge", "api", "stubs"]
+packages = ["contracts", "blocks", "rules", "records", "knowledge", "api", "stubs", "fakeruntime"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

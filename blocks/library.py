@@ -1,0 +1,256 @@
+"""Real implementations of the 8 blocks, all behind Block.run(settings, state).
+
+Blocks never pick the next step and never change state; they return an
+outcome. "waiting" means the step needs input or an event (state.event)
+before it can finish. No block calls an LLM, so all of them work offline
+(search falls back to keyword-only without models).
+"""
+
+import hashlib
+import random
+from datetime import date, datetime, timezone
+from pathlib import Path
+from string import Template
+from typing import Any, Callable
+
+import yaml
+
+from blocks.base import BlockOutcome, RunState
+from blocks.registry import get_block
+from contracts.models import Citation, SearchResult
+from rules.check import UnknownRuleSet, all_passed, check_rules
+
+TEMPLATES = Path(__file__).with_name("templates")
+QUIZ_BANKS = Path(__file__).resolve().parents[1] / "knowledge" / "quiz_banks"
+
+
+class AskInputs:
+    spec = get_block("ask_inputs")
+
+    def run(self, settings: dict, state: RunState) -> BlockOutcome:
+        fields = settings["fields"]
+        if not state.event or "values" not in state.event:
+            return BlockOutcome(outcome="waiting", output={"fields": fields}, message=settings.get("intro", ""))
+        raw: dict = state.event["values"]
+        values, errors = {}, []
+        for f in fields:
+            name, required = f["name"], f.get("required", True)
+            v = raw.get(name)
+            if v is None or v == "":
+                if required:
+                    errors.append(f"{f['label']} is required")
+                continue
+            try:
+                values[name] = _convert(f, v)
+            except ValueError as exc:
+                errors.append(f"{f['label']}: {exc}")
+        if errors:
+            return BlockOutcome(outcome="waiting", output={"fields": fields, "errors": errors},
+                                message="; ".join(errors))
+        return BlockOutcome(outcome="done", output={"values": values})
+
+
+def _convert(field: dict, v: Any) -> Any:
+    t = field["type"]
+    if t == "number":
+        if isinstance(v, bool):
+            raise ValueError("must be a number")
+        try:
+            # Keep the text form so rule checks compare exactly what was typed.
+            float(v)
+        except (TypeError, ValueError):
+            raise ValueError("must be a number") from None
+        return v if isinstance(v, (int, float)) else str(v).strip()
+    if t == "choice":
+        if v not in field.get("choices", []):
+            raise ValueError(f"must be one of {field.get('choices')}")
+        return v
+    if t == "yes_no":
+        if isinstance(v, bool):
+            return v
+        if str(v).lower() in ("yes", "no"):
+            return str(v).lower() == "yes"
+        raise ValueError("must be yes or no")
+    if t == "date":
+        return date.fromisoformat(str(v)).isoformat()
+    return str(v)
+
+
+class SearchDocs:
+    spec = get_block("search_docs")
+
+    def __init__(self, search_fn: Callable[[str, list[str], int], list[SearchResult]] | None = None):
+        self._search = search_fn
+
+    def run(self, settings: dict, state: RunState) -> BlockOutcome:
+        query = settings.get("query") or (state.event or {}).get("question")
+        if not query:
+            return BlockOutcome(outcome="waiting", message="Ask a question about the procedure.")
+        if self._search is None:
+            from knowledge.search import search as default_search
+            self._search = default_search
+        results = self._search(query, settings["tags"], settings.get("k", 5))
+        if not results:
+            return BlockOutcome(outcome="done", output={"query": query, "results": []},
+                                message="No approved document answers this. Ask a responsible officer.")
+        return BlockOutcome(outcome="done",
+                            output={"query": query, "results": [r.model_dump() for r in results]},
+                            citations=[r.citation for r in results])
+
+
+class RuleCheck:
+    spec = get_block("rule_check")
+
+    def __init__(self, rules_dir: Path | None = None):
+        self._rules_dir = rules_dir
+
+    def run(self, settings: dict, state: RunState) -> BlockOutcome:
+        src = settings["readings_from"]
+        readings = state.outputs.get(src, {}).get("values")
+        if readings is None:
+            return BlockOutcome(outcome="fail", message=f"No readings from step '{src}'. Entry not allowed.",
+                                output={"rule_set": settings["rule_set"], "results": []})
+        kwargs = {"rules_dir": self._rules_dir} if self._rules_dir else {}
+        try:
+            results = check_rules(settings["rule_set"], readings, **kwargs)
+        except UnknownRuleSet:
+            return BlockOutcome(outcome="fail", message=f"Unknown rule set '{settings['rule_set']}'.",
+                                output={"rule_set": settings["rule_set"], "results": []})
+        ok = all_passed(results)
+        failed = [r.message for r in results if not r.passed]
+        return BlockOutcome(
+            outcome="pass" if ok else "fail",
+            output={"rule_set": settings["rule_set"], "results": [r.model_dump() for r in results],
+                    "go": ok},
+            message="GO: all readings within the approved limits." if ok
+            else "NO-GO: " + " ".join(failed))
+
+
+class Checklist:
+    spec = get_block("checklist")
+
+    def run(self, settings: dict, state: RunState) -> BlockOutcome:
+        items = settings["items"]
+        if not state.event or "ticked" not in state.event:
+            return BlockOutcome(outcome="waiting", output={"title": settings["title"], "items": items})
+        ticked = set(state.event["ticked"])
+        missing = [i["text"] for i in items if i.get("required", True) and i["id"] not in ticked]
+        return BlockOutcome(outcome="fail" if missing else "pass",
+                            output={"ticked": sorted(ticked & {i["id"] for i in items}), "missing": missing},
+                            message=("Not done: " + "; ".join(missing)) if missing else "All items done.")
+
+
+class Quiz:
+    spec = get_block("quiz")
+
+    def _questions(self, settings: dict, state: RunState) -> list[dict]:
+        if settings["source"] == "fixed":
+            return settings["questions"]
+        bank: list[dict] = []
+        for tag in settings.get("tags", []):
+            path = QUIZ_BANKS / f"{tag}.yaml"
+            if path.exists():
+                bank += yaml.safe_load(path.read_text(encoding="utf-8"))["questions"]
+        # Same run + step always draws the same questions, so scoring matches what was shown.
+        seed = int(hashlib.sha256(f"{state.run_id}:{state.step_id}".encode()).hexdigest(), 16)
+        n = min(settings.get("num_questions", 5), len(bank))
+        return random.Random(seed).sample(bank, n)
+
+    def run(self, settings: dict, state: RunState) -> BlockOutcome:
+        questions = self._questions(settings, state)
+        if not questions:
+            return BlockOutcome(outcome="fail", message="No quiz questions available for these tags.")
+        public = [{"text": q["text"], "choices": q["choices"]} for q in questions]
+        if not state.event or "answers" not in state.event:
+            return BlockOutcome(outcome="waiting", output={"title": settings["title"], "questions": public})
+        answers = state.event["answers"]
+        marked, citations = [], []
+        for i, q in enumerate(questions):
+            given = answers[i] if i < len(answers) else None
+            marked.append({"text": q["text"], "given": given, "correct": q["answer_index"],
+                           "right": given == q["answer_index"], "explanation": q.get("explanation", "")})
+            if "citation" in q:
+                citations.append(Citation(**q["citation"]))
+        score = round(100 * sum(m["right"] for m in marked) / len(marked))
+        pass_mark = settings.get("pass_mark_percent", 80)
+        return BlockOutcome(outcome="pass" if score >= pass_mark else "fail",
+                            output={"score_percent": score, "pass_mark_percent": pass_mark, "marked": marked},
+                            citations=citations, message=f"Score {score}% (pass mark {pass_mark}%).")
+
+
+class Approval:
+    spec = get_block("approval")
+
+    def run(self, settings: dict, state: RunState) -> BlockOutcome:
+        roles = settings["approver_roles"]
+        shown = {s: state.outputs.get(s) for s in settings.get("show_steps", [])}
+        ev = state.event or {}
+        if "decision" not in ev:
+            return BlockOutcome(outcome="waiting", output={"subject": settings["subject"],
+                                                          "approver_roles": roles, "shown": shown},
+                                message=f"Waiting for approval by: {', '.join(roles)}.")
+        by = ev.get("by") or {}
+        if not set(by.get("roles", [])) & set(roles):
+            return BlockOutcome(outcome="waiting", output={"subject": settings["subject"], "approver_roles": roles},
+                                message=f"{by.get('username', 'This user')} may not approve; needs one of {roles}.")
+        if str(by.get("user_id")) == str(state.user_id):
+            return BlockOutcome(outcome="waiting", output={"subject": settings["subject"], "approver_roles": roles},
+                                message="The person running the agent cannot approve their own request.")
+        approved = ev["decision"] == "approve"
+        return BlockOutcome(outcome="pass" if approved else "fail",
+                            output={"subject": settings["subject"], "approved": approved,
+                                    "by": {k: by.get(k) for k in ("user_id", "username", "roles")},
+                                    "comment": ev.get("comment", ""),
+                                    "at": datetime.now(timezone.utc).isoformat()},
+                            message=("Approved" if approved else "Rejected") + f" by {by.get('username')}.")
+
+
+class Escalate:
+    spec = get_block("escalate")
+
+    def run(self, settings: dict, state: RunState) -> BlockOutcome:
+        alert = {"to_roles": settings["to_roles"], "message": settings["message"],
+                 "severity": settings.get("severity", "urgent"),
+                 "context": {s: state.outputs.get(s) for s in settings.get("include_steps", [])},
+                 "raised_by": state.user_id, "at": datetime.now(timezone.utc).isoformat()}
+        ack = (state.event or {}).get("ack_by")
+        if ack:
+            alert["acknowledged_by"] = ack
+        # Delivery (screen alert, alarm panel) is the app's job; the alert is
+        # recorded in the run output and the audit log.
+        return BlockOutcome(outcome="done", output={"alert": alert},
+                            message=f"{alert['severity'].upper()} alert sent to {', '.join(settings['to_roles'])}.")
+
+
+class TemplateBlock:
+    spec = get_block("template")
+
+    def run(self, settings: dict, state: RunState) -> BlockOutcome:
+        tpl = Template((TEMPLATES / f"{settings['template_id']}.md").read_text(encoding="utf-8"))
+        sections = []
+        for step_id in settings.get("fields_from", []):
+            out = state.outputs.get(step_id)
+            sections.append(f"## {step_id}\n\n" + (_render(out) if out else "_not completed_"))
+        text = tpl.substitute(run_id=state.run_id, agent_id=state.agent_id, user_id=state.user_id,
+                              generated_at=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+                              body="\n\n".join(sections))
+        return BlockOutcome(outcome="done", output={"template_id": settings["template_id"], "document": text})
+
+
+def _render(value: Any, indent: int = 0) -> str:
+    pad = "  " * indent
+    if isinstance(value, dict):
+        return "\n".join(f"{pad}- **{k}**:" + ("\n" + _render(v, indent + 1) if isinstance(v, (dict, list)) and v
+                                              else f" {v}") for k, v in value.items())
+    if isinstance(value, list):
+        return "\n".join(f"{pad}- " + (_render(v, indent + 1).lstrip() if isinstance(v, (dict, list)) else str(v))
+                         for v in value) or f"{pad}- (none)"
+    return f"{pad}{value}"
+
+
+def default_blocks(**overrides) -> dict[str, Any]:
+    blocks = {"ask_inputs": AskInputs(), "search_docs": SearchDocs(), "rule_check": RuleCheck(),
+              "checklist": Checklist(), "quiz": Quiz(), "approval": Approval(),
+              "escalate": Escalate(), "template": TemplateBlock()}
+    blocks.update(overrides)
+    return blocks
