@@ -35,7 +35,7 @@ Safety-checked, document-grounded agents for ships: enclosed space entry, engine
 flowchart TD
     U["👤 Crew request in plain words"] --> B["🛠️ Builder (local LLM)"]
     B --> C["📄 Agent config (YAML)"]
-    C --> V{"✅ Validator<br/>blocks · rule sets · risk tier · approvers"}
+    C --> V{{"✅ Validator<br/>blocks · rule sets · risk tier · approvers"}}
     V -- "errors: try again" --> B
     V -- valid --> R["⚙️ Runtime"]
     R --> K
