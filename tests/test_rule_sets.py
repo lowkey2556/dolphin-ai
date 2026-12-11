@@ -13,7 +13,7 @@ RAW = yaml.safe_load((RULES_DIR / "ese_atmosphere_v1.yaml").read_text(encoding="
 def test_ese_atmosphere_loads_and_lists():
     specs = {s.id: s for s in list_rule_sets()}
     spec = specs["ese_atmosphere_v1"]
-    assert spec.inputs == ["O2", "CO2", "LFL", "H2S", "CO"]
+    assert spec.inputs == ["O2", "CO2", "LFL", "H2S", "CO", "CAL_DAYS_LEFT"]
     assert spec.status == "draft" and spec.approved_by is None
 
 
@@ -24,7 +24,7 @@ def test_every_value_cites_a_source():
             assert "MSC.581(110)" in rule.fraction_source
             assert "EH40/2005" in rule.oel.source and rule.oel.basis == "8-hour TWA"
         else:
-            assert "MSC.581(110) annex para 7.4" in rule.source
+            assert "MSC.581(110) annex para 7." in rule.source   # 7.4 limits; 7.2 calibration
 
 
 def test_every_rule_is_complete():

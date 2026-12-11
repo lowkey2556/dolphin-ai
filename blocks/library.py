@@ -110,6 +110,7 @@ class RuleCheck:
         if readings is None:
             return BlockOutcome(outcome="fail", message=f"No readings from step '{src}'. Entry not allowed.",
                                 output={"rule_set": settings["rule_set"], "results": []})
+        readings = _with_calibration_days(readings)
         kwargs = {"rules_dir": self._rules_dir} if self._rules_dir else {}
         try:
             results = check_rules(settings["rule_set"], readings, **kwargs)
@@ -124,6 +125,25 @@ class RuleCheck:
                     "go": ok},
             message="GO: all readings within the approved limits." if ok
             else "NO-GO: " + " ".join(failed))
+
+
+CALIBRATION_DATE_FIELD = "calibration_valid_until"
+
+
+def _with_calibration_days(readings: dict) -> dict:
+    """Add CAL_DAYS_LEFT (days until the detector's calibration runs out) from its date.
+
+    check_rules takes numbers only, so the date becomes a number here. No date, or an
+    unreadable one, leaves CAL_DAYS_LEFT out, which check_rules reports as MISSING.
+    """
+    out = {k: v for k, v in readings.items() if k != "CAL_DAYS_LEFT"}   # never trust a typed-in count
+    try:
+        until = date.fromisoformat(str(readings[CALIBRATION_DATE_FIELD]))
+    except (KeyError, ValueError):
+        return out
+    # shortcut: "today" is the UTC date, so near midnight a ship ahead of UTC is a day early; use ship time once runs carry it
+    out["CAL_DAYS_LEFT"] = (until - datetime.now(timezone.utc).date()).days
+    return out
 
 
 class Checklist:

@@ -14,7 +14,7 @@ import yaml
 from rules.check import UnknownRuleSet, all_passed, check_rules
 from rules.registry import RULES_DIR
 
-GOOD = {"O2": 20.9, "CO2": 0.1, "LFL": 0.0, "H2S": 0.0, "CO": 0.0}
+GOOD = {"O2": 20.9, "CO2": 0.1, "LFL": 0.0, "H2S": 0.0, "CO": 0.0, "CAL_DAYS_LEFT": 30}
 
 
 @pytest.fixture(scope="module")
@@ -32,7 +32,8 @@ def fixture_dir(tmp_path_factory):
 
 def result_for(results, gas):
     rule_id = {"O2": "o2_normal_air", "CO2": "co2_below_limit", "LFL": "lfl_below_limit",
-               "H2S": "h2s_below_half_oel", "CO": "co_below_half_oel"}[gas]
+               "H2S": "h2s_below_half_oel", "CO": "co_below_half_oel",
+               "CAL_DAYS_LEFT": "detector_calibration_in_date"}[gas]
     return next(r for r in results if r.rule_id == rule_id)
 
 
@@ -71,7 +72,7 @@ def test_boundaries(fixture_dir, gas, reading, expected):
         assert "MSC.581(110) annex para 7.4." in r.threshold_source
 
 
-@pytest.mark.parametrize("gas", ["O2", "CO2", "LFL", "H2S", "CO"])
+@pytest.mark.parametrize("gas", ["O2", "CO2", "LFL", "H2S", "CO", "CAL_DAYS_LEFT"])
 def test_missing_reading_fails(fixture_dir, gas):
     readings = {k: v for k, v in GOOD.items() if k != gas}
     results = check_rules("ese_atmosphere_v1", readings, rules_dir=fixture_dir)
@@ -90,12 +91,12 @@ def test_invalid_reading_fails(fixture_dir, bad):
 
 def test_all_good_readings_pass_with_test_oels(fixture_dir):
     results = check_rules("ese_atmosphere_v1", GOOD, rules_dir=fixture_dir)
-    assert len(results) == 5 and all_passed(results)
+    assert len(results) == 6 and all_passed(results)
 
 
 def test_real_rule_set_gives_go_for_clean_readings():
     results = check_rules("ese_atmosphere_v1", GOOD)
-    assert len(results) == 5 and all_passed(results)
+    assert len(results) == 6 and all_passed(results)
     for gas in ("H2S", "CO"):
         assert "EH40/2005" in result_for(results, gas).threshold_source
 
@@ -137,3 +138,13 @@ def test_string_numbers_are_read_exactly(fixture_dir):
 
 def test_empty_results_never_count_as_pass():
     assert all_passed([]) is False
+
+
+# Detector calibration: days left until it runs out (the rule_check block works it out from the date).
+@pytest.mark.parametrize("days,expected", [(30, True), (1, True), (0, True), (-1, False), (-400, False)])
+def test_detector_calibration(days, expected):
+    results = check_rules("ese_atmosphere_v1", {**GOOD, "CAL_DAYS_LEFT": days})
+    r = result_for(results, "CAL_DAYS_LEFT")
+    assert r.passed is expected and r.status == ("pass" if expected else "fail"), r.message
+    assert "MSC.581(110) annex para 7.2" in r.threshold_source
+    assert all_passed(results) is expected
