@@ -6,9 +6,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/app \
     HF_HOME=/models INDEX_PATH=/app/data/index/chunks.faiss
 WORKDIR /app
 
-# CPU-only PyTorch (no CUDA download), then the rest.
+# CPU-only PyTorch (no CUDA download), then the other libraries from
+# pyproject.toml. Our code is copied after, so a code change doesn't reinstall them.
 RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
 COPY pyproject.toml ./
+RUN python -c "import tomllib; p = tomllib.load(open('pyproject.toml', 'rb'))['project']; \
+    print('\n'.join(p['dependencies'] + p['optional-dependencies']['dev'] + p['optional-dependencies']['ml']))" \
+    > /tmp/requirements.txt && pip install --no-cache-dir -r /tmp/requirements.txt
+
 COPY contracts contracts
 COPY blocks blocks
 COPY rules rules
@@ -17,8 +22,6 @@ COPY knowledge knowledge
 COPY api api
 COPY stubs stubs
 COPY fakeruntime fakeruntime
-RUN pip install --no-cache-dir ".[dev,ml]"
-
 COPY db db
 COPY configs configs
 COPY scripts scripts
