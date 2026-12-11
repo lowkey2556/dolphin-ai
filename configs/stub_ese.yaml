@@ -1,0 +1,77 @@
+# Stub config for M0: proves a valid AgentConfig runs on stub blocks.
+# Not a product agent. The real ESE agent must come from the builder (M2).
+schema_version: "1.0"
+id: stub_ese
+name: Stub enclosed space entry
+purpose: "M0 smoke test: guide crew through enclosed space entry and check gas readings"
+roles_allowed: [officer, crew]
+knowledge_tags: [enclosed_space]
+rule_sets: [ese_atmosphere_v1]
+risk_tier: safety_critical
+status: draft
+steps:
+  - id: space_details
+    block: ask_inputs
+    settings:
+      fields:
+        - {name: space_name, label: Space to enter, type: text}
+        - {name: reason, label: Reason for entry, type: text}
+    next: preconditions
+
+  - id: preconditions
+    block: checklist
+    settings:
+      title: Before testing
+      items:
+        - {id: isolated, text: Space isolated from pipelines and power}
+        - {id: ventilated, text: "Space ventilated, then ventilation stopped to settle before test"}
+    next: {pass: procedure, fail: escalate_officer}
+
+  - id: procedure
+    block: search_docs
+    settings:
+      query: How do I test the atmosphere before entry?
+      tags: [enclosed_space, gas_testing]
+      k: 3
+    next: gas_readings
+
+  - id: gas_readings
+    block: ask_inputs
+    settings:
+      fields:
+        - {name: O2, label: Oxygen, type: number, unit: "% vol"}
+        - {name: CO2, label: Carbon dioxide, type: number, unit: "% vol"}
+        - {name: LFL, label: Flammable gas, type: number, unit: "% LFL"}
+        - {name: H2S, label: Hydrogen sulphide, type: number, unit: ppm}
+        - {name: CO, label: Carbon monoxide, type: number, unit: ppm}
+    next: atmosphere_check
+
+  - id: atmosphere_check
+    block: rule_check
+    settings: {rule_set: ese_atmosphere_v1, readings_from: gas_readings}
+    next: {pass: permit_approval, fail: escalate_officer}
+
+  - id: escalate_officer
+    block: escalate
+    settings:
+      to_roles: [officer]
+      message: Gas test failed or preconditions not met. Ventilate and retest.
+      severity: urgent
+    wait: {for_event: escalation_ack, timeout_min: 15, on_timeout: escalate_officer}
+    next: gas_readings          # loop back: retest after ventilation
+
+  - id: permit_approval
+    block: approval
+    settings:
+      approver_roles: [officer]
+      subject: Enclosed space entry permit
+      show_steps: [space_details, gas_readings, atmosphere_check]
+    wait: {for_event: approval}
+    next: {pass: permit_record, fail: escalate_officer}
+
+  - id: permit_record
+    block: template
+    settings:
+      template_id: ese_entry_permit
+      fields_from: [space_details, gas_readings, atmosphere_check, permit_approval]
+    next: null
