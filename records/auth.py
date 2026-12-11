@@ -15,10 +15,10 @@ import jwt
 from pydantic import BaseModel
 
 from records.db import connect
+from rules.roles import load_role_settings
 
 # Which of these approve safety-critical agents and entry permits is an open
 # question in the build plan (blocks M2).
-ROLES = ("crew", "officer", "master", "builder", "admin")
 
 _SCRYPT = {"n": 2**14, "r": 8, "p": 1, "dklen": 32}
 
@@ -58,7 +58,7 @@ def verify_password(password: str, stored: str) -> bool:
 
 
 def create_user(username: str, password: str, roles: list[str]) -> User:
-    unknown = set(roles) - set(ROLES)
+    unknown = set(roles) - set(load_role_settings().roles)   # roles come from the company settings
     if unknown:
         raise ValueError(f"unknown roles: {sorted(unknown)}")
     with connect() as conn:

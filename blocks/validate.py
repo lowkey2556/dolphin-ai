@@ -13,6 +13,7 @@ from blocks.registry import list_blocks
 from contracts.models import AgentConfig
 from rules.registry import list_rule_sets
 from rules.risk import classify_request
+from rules.roles import load_role_settings
 
 NUMBER_WITH_UNIT = re.compile(r"\d+(\.\d+)?\s*(%|ppm|percent)", re.IGNORECASE)
 
@@ -44,6 +45,15 @@ def validate_config(config: AgentConfig) -> list[str]:
         for err in validator.iter_errors(step.settings):
             path = "/".join(str(p) for p in err.absolute_path) or "settings"
             errors.append(f"{where}: {path}: {err.message}")
+
+        if step.block == "approval":
+            src = step.settings.get("space_type_from")
+            if src and src not in step_ids:
+                errors.append(f"{where}: space_type_from '{src}' is not a step id")
+            policy = load_role_settings().approvals.get(step.settings.get("policy", ""))
+            if policy and policy.by_space_type and not src:
+                errors.append(f"{where}: policy '{step.settings['policy']}' depends on the space type; "
+                              "set space_type_from")
 
         if step.block == "rule_check":
             rs = step.settings.get("rule_set")
