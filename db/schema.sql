@@ -13,7 +13,8 @@ CREATE TABLE IF NOT EXISTS users (
 -- previous row's hash, so a changed or removed row breaks the chain.
 CREATE TABLE IF NOT EXISTS audit_log (
     id          bigserial PRIMARY KEY,
-    run_id      text NOT NULL,
+    action      text NOT NULL,      -- build, edit, approve, reject, publish, run_step, login
+    run_id      text,               -- NULL for events outside a run
     user_id     text NOT NULL,
     agent_id    text NOT NULL,
     step        text NOT NULL,
@@ -24,6 +25,7 @@ CREATE TABLE IF NOT EXISTS audit_log (
     hash        text NOT NULL UNIQUE
 );
 CREATE INDEX IF NOT EXISTS audit_log_run ON audit_log (run_id);
+CREATE INDEX IF NOT EXISTS audit_log_action ON audit_log (action);
 
 CREATE OR REPLACE FUNCTION audit_log_no_change() RETURNS trigger AS $$
 BEGIN

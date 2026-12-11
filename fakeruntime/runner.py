@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Callable, Literal
 
-from blocks.base import BlockOutcome, RunState
+from contracts.models import BlockOutcome, RunState
 from blocks.library import default_blocks
 from contracts.models import AgentConfig, AuditEvent, Step
 
@@ -72,7 +72,7 @@ class FakeRuntime:
         return next(s for s in run.config.steps if s.id == run.current)
 
     def _audit(self, run: Run, step: str, payload: dict) -> None:
-        self.audit(AuditEvent(run_id=run.run_id, user_id=run.user_id, agent_id=run.config.id,
+        self.audit(AuditEvent(action="run_step", run_id=run.run_id, user_id=run.user_id, agent_id=run.config.id,
                               step=step, payload=payload, at=datetime.now(timezone.utc)))
 
     def _route(self, step: Step, outcome: str) -> str | None:
@@ -95,9 +95,10 @@ class FakeRuntime:
                 continue
 
             run.passes[step.id] = run.passes.get(step.id, 0) + 1
-            if run.passes[step.id] > MAX_PASSES_PER_STEP:
-                run.status, run.message = "stopped", f"Loop cap reached at step '{step.id}'."
-                self._audit(run, step.id, {"stopped": "loop cap"})
+            if run.passes[step.id] > MAX_PASSES_PER_STEP:   # re-escalations count too (contracts-notes #10)
+                run.status, run.last_outcome = "stopped", "fail"
+                run.message = f"NO-GO: Loop cap reached at step '{step.id}'."
+                self._audit(run, step.id, {"stopped": "loop cap", "go": False})
                 return run
 
             state = RunState(run_id=run.run_id, agent_id=run.config.id, user_id=run.user_id,

@@ -62,6 +62,7 @@ def test_boundaries(fixture_dir, gas, reading, expected):
     results = check_rules("ese_atmosphere_v1", {**GOOD, gas: reading}, rules_dir=fixture_dir)
     r = result_for(results, gas)
     assert r.passed is expected, r.message
+    assert r.status == ("pass" if expected else "fail")
     assert all_passed(results) is expected
     if gas in ("H2S", "CO"):
         assert "MSC.581(110) annex para 7.4.4" in r.threshold_source
@@ -74,14 +75,15 @@ def test_missing_reading_fails(fixture_dir, gas):
     readings = {k: v for k, v in GOOD.items() if k != gas}
     results = check_rules("ese_atmosphere_v1", readings, rules_dir=fixture_dir)
     r = result_for(results, gas)
-    assert not r.passed and r.message.startswith("MISSING")
+    assert not r.passed and r.status == "missing" and r.message.startswith("MISSING")
     assert not all_passed(results)
 
 
 @pytest.mark.parametrize("bad", [None, -0.1, math.nan, math.inf, "abc", True])
 def test_invalid_reading_fails(fixture_dir, bad):
     results = check_rules("ese_atmosphere_v1", {**GOOD, "CO2": bad}, rules_dir=fixture_dir)
-    assert not result_for(results, "CO2").passed
+    r = result_for(results, "CO2")
+    assert not r.passed and r.status == "missing"
     assert not all_passed(results)
 
 
@@ -95,7 +97,7 @@ def test_real_rule_set_fails_toxic_gases_until_oel_chosen():
     assert result_for(results, "O2").passed
     for gas in ("H2S", "CO"):
         r = result_for(results, gas)
-        assert not r.passed and r.message.startswith("NOT CONFIGURED")
+        assert not r.passed and r.status == "not_configured" and r.message.startswith("NOT CONFIGURED")
     assert not all_passed(results)
 
 

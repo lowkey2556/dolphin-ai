@@ -10,11 +10,19 @@ from records.db import connect
 
 
 def event(step="s1", payload=None, run_id="run-1"):
-    return AuditEvent(run_id=run_id, user_id="7", agent_id="stub_ese", step=step,
+    return AuditEvent(action="run_step", run_id=run_id, user_id="7", agent_id="stub_ese", step=step,
                       payload=payload or {"outcome": "pass", "O2": 20.9}, at=datetime.now(timezone.utc))
 
 
 # --- audit log ---
+
+def test_event_outside_a_run_is_logged_and_filterable(db):
+    write_audit(event("a"))
+    write_audit(AuditEvent(action="login", user_id="7", agent_id="-", step="login",
+                           payload={"username": "u"}, at=datetime.now(timezone.utc)))
+    rows = read_audit(action="login")
+    assert len(rows) == 1 and rows[0]["run_id"] is None
+    assert verify_chain() == (True, "ok")
 
 def test_write_and_read_audit(db):
     write_audit(event("a"))

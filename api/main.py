@@ -87,7 +87,7 @@ def login(body: LoginRequest) -> dict:
         user = authenticate(body.username, body.password)
     except AuthError as exc:
         raise HTTPException(401, str(exc)) from exc
-    write_audit(AuditEvent(run_id="auth", user_id=str(user.id), agent_id="-", step="login",
+    write_audit(AuditEvent(action="login", user_id=str(user.id), agent_id="-", step="login",
                            payload={"username": user.username, "roles": user.roles},
                            at=datetime.now(timezone.utc)))
     return {"access_token": create_token(user), "token_type": "bearer", "roles": user.roles}
@@ -165,8 +165,9 @@ def send_event(run_id: str, event: dict, user: User = Depends(current_user)) -> 
 # --- audit ---
 
 @app.get("/audit")
-def audit(run_id: str | None = None, user: User = Depends(require_roles(*SUPERVISORS))) -> list[dict]:
-    return read_audit(run_id)
+def audit(run_id: str | None = None, action: str | None = None,
+          user: User = Depends(require_roles(*SUPERVISORS))) -> list[dict]:
+    return read_audit(run_id, action)
 
 
 @app.get("/audit/verify")

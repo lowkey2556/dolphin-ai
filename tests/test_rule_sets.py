@@ -14,7 +14,7 @@ def test_ese_atmosphere_loads_and_lists():
     specs = {s.id: s for s in list_rule_sets()}
     spec = specs["ese_atmosphere_v1"]
     assert spec.inputs == ["O2", "CO2", "LFL", "H2S", "CO"]
-    assert "NOT APPROVED" in spec.approved_by
+    assert spec.status == "draft" and spec.approved_by is None
 
 
 def test_every_value_cites_a_source():

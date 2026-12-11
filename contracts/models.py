@@ -1,13 +1,13 @@
 """Shared data models, copied from docs/build-plan.md "Day-one contracts".
 
 Do not change these without a pull request that both Person A and Person B
-review. Proposed changes are listed in docs/contracts-notes.md.
+review. Changes agreed since day one are listed in docs/contracts-notes.md.
 """
 
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 # --- What the builder can choose from (Person A publishes, Person B reads) ---
@@ -23,7 +23,8 @@ class RuleSetSpec(BaseModel):
     id: str                 # e.g. "ese_atmosphere_v1"
     description: str
     inputs: list[str]       # e.g. ["O2", "CO2", "LFL", "H2S", "CO"]
-    approved_by: str
+    status: Literal["draft", "approved"]   # the builder refuses drafts outside tests
+    approved_by: str | None                # None while status is "draft"
     version: str            # thresholds live in the file, never in a config
 
 
@@ -38,7 +39,7 @@ class Step(BaseModel):
     id: str
     block: str              # must match a BlockSpec.type
     settings: dict          # must pass that block's settings_schema
-    next: str | dict | None # next step id, or {"pass": id, "fail": id};
+    next: str | dict[Literal["pass", "fail"], str] | None  # next step id, or {"pass": id, "fail": id};
                             # may point back to an earlier step (a loop,
                             # e.g. gas re-test during entry)
     wait: Wait | None = None  # pause here until the event; state is saved
@@ -59,9 +60,14 @@ class AgentConfig(BaseModel):   # saved as YAML
     steps: list[Step]
 
 
+class Question(BaseModel):
+    id: str                 # stable across retries; answers are keyed by it
+    text: str
+
+
 class BuildResult(BaseModel):
     config: AgentConfig | None
-    questions: list[str]    # clarifying questions for the user
+    questions: list[Question]  # clarifying questions for the user
     errors: list[str]       # schema or registry errors still open
 
 
@@ -81,17 +87,57 @@ class SearchResult(BaseModel):
 
 class RuleCheckResult(BaseModel):
     rule_id: str
-    passed: bool
+    status: Literal["pass", "fail", "missing", "not_configured"]
+                            # missing: no usable reading (absent, non-numeric or negative);
+                            # not_configured: the rule set has no limit for it yet
+    passed: bool            # kept for compatibility: True only when status is "pass"
     message: str
     threshold_source: str   # rule-set version + the source of this value:
                             # an MSC.581(110) clause, or a named exposure-limit
                             # source for toxic gases
 
+    @model_validator(mode="after")
+    def _passed_matches_status(self):
+        if self.passed != (self.status == "pass"):
+            raise ValueError("passed must be True exactly when status is 'pass'")
+        return self
+
 
 class AuditEvent(BaseModel):
-    run_id: str
+    action: Literal["build", "edit", "approve", "reject", "publish", "run_step", "login"]
+    run_id: str | None = None   # None for builds, edits, approvals and logins
     user_id: str
     agent_id: str
     step: str
     payload: dict
-    at: datetime
+    at: datetime            # must be timezone-aware (stored as UTC)
+
+    @field_validator("at")
+    @classmethod
+    def _aware(cls, v: datetime) -> datetime:
+        if v.tzinfo is None or v.utcoffset() is None:
+            raise ValueError("at must be timezone-aware, e.g. datetime.now(timezone.utc)")
+        return v
+
+
+# --- The one interface every block implements (Person A), called by the runtime (Person B) ---
+class RunState(BaseModel):
+    """What the runtime gives a block. The runtime owns it; a block only reads it."""
+    run_id: str
+    agent_id: str
+    user_id: str
+    user_roles: list[str] = Field(default_factory=list)
+    step_id: str                                  # the step being run now
+    outputs: dict[str, dict[str, Any]] = Field(default_factory=dict)  # latest output per step id
+    event: dict[str, Any] | None = None           # what the user or an event supplied for this step:
+                                                  # input values, ticked items, quiz answers,
+                                                  # an approval decision, a question
+
+
+class BlockOutcome(BaseModel):
+    outcome: Literal["pass", "fail", "done", "waiting"]
+    # pass/fail: follow next["pass"/"fail"]; done: follow next (or "pass");
+    # waiting: this step needs input or an event before it can finish
+    output: dict[str, Any] = Field(default_factory=dict)
+    citations: list[Citation] = Field(default_factory=list)
+    message: str = ""
