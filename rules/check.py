@@ -33,22 +33,26 @@ def _source(rs: RuleSetFile, rule: Rule) -> str:
 def _check_one(rs: RuleSetFile, rule: Rule, readings: dict) -> RuleCheckResult:
     src = _source(rs, rule)
 
-    def result(passed: bool, msg: str) -> RuleCheckResult:
-        return RuleCheckResult(rule_id=rule.id, passed=passed, message=msg, threshold_source=src)
+    def result(status: str | bool, msg: str) -> RuleCheckResult:
+        if isinstance(status, bool):
+            status = "pass" if status else "fail"
+        return RuleCheckResult(rule_id=rule.id, status=status, passed=status == "pass",
+                               message=msg, threshold_source=src)
 
+    # an unusable reading counts as "missing": there is no valid value to compare
     if rule.input not in readings or readings[rule.input] is None:
-        return result(False, f"MISSING: no {rule.input} reading. Entry not allowed without it.")
+        return result("missing", f"MISSING: no {rule.input} reading. Entry not allowed without it.")
     raw = readings[rule.input]
     if isinstance(raw, bool):
-        return result(False, f"INVALID: {rule.input} reading is not a number.")
+        return result("missing", f"INVALID: {rule.input} reading is not a number.")
     try:
         value = _dec(raw)
     except (InvalidOperation, ValueError, TypeError):
-        return result(False, f"INVALID: {rule.input} reading '{raw}' is not a number.")
+        return result("missing", f"INVALID: {rule.input} reading '{raw}' is not a number.")
     if not value.is_finite() or (isinstance(raw, float) and math.isnan(raw)):
-        return result(False, f"INVALID: {rule.input} reading is not a finite number.")
+        return result("missing", f"INVALID: {rule.input} reading is not a finite number.")
     if value < 0:
-        return result(False, f"INVALID: {rule.input} reading {raw} is negative.")
+        return result("missing", f"INVALID: {rule.input} reading {raw} is negative.")
 
     unit = rule.unit
     if rule.check == "equals":
@@ -61,7 +65,7 @@ def _check_one(rs: RuleSetFile, rule: Rule, readings: dict) -> RuleCheckResult:
         return result(ok, f"{rule.input} {raw} {unit}: {'OK' if ok else 'FAIL'}, must be below {rule.value} {unit}.")
     # less_than_fraction_of_oel
     if rule.oel is None or rule.oel.value is None:
-        return result(False, f"NOT CONFIGURED: no approved exposure limit for {rule.input} yet. "
+        return result("not_configured", f"NOT CONFIGURED: no approved exposure limit for {rule.input} yet. "
                              "Entry not allowed until the rule set names one.")
     limit = _dec(rule.fraction) * _dec(rule.oel.value)
     ok = value < limit

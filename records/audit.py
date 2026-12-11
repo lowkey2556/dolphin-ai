@@ -8,6 +8,7 @@ anyone who bypasses the trigger (e.g. a superuser).
 import hashlib
 import json
 from datetime import timezone
+from typing import Any
 
 from contracts.models import AuditEvent
 from records.db import connect
@@ -17,11 +18,10 @@ _LOCK_KEY = 0x0D01_A0D1  # advisory lock serialising appends to the chain
 
 
 def _canonical(event: AuditEvent) -> str:
-    at = event.at if event.at.tzinfo else event.at.replace(tzinfo=timezone.utc)
     return json.dumps({
-        "run_id": event.run_id, "user_id": event.user_id, "agent_id": event.agent_id,
+        "action": event.action, "run_id": event.run_id, "user_id": event.user_id, "agent_id": event.agent_id,
         "step": event.step, "payload": event.payload,
-        "at": at.astimezone(timezone.utc).isoformat(),
+        "at": event.at.astimezone(timezone.utc).isoformat(),
     }, sort_keys=True, separators=(",", ":"), default=str)
 
 
@@ -37,24 +37,30 @@ def write_audit(event: AuditEvent) -> None:
         prev = row["hash"] if row else GENESIS
         data = json.loads(body)
         conn.execute(
-            "INSERT INTO audit_log (run_id, user_id, agent_id, step, payload, at, prev_hash, hash)"
-            " VALUES (%s, %s, %s, %s, %s::jsonb, %s, %s, %s)",
-            (event.run_id, event.user_id, event.agent_id, event.step,
+            "INSERT INTO audit_log (action, run_id, user_id, agent_id, step, payload, at, prev_hash, hash)"
+            " VALUES (%s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s)",
+            (event.action, event.run_id, event.user_id, event.agent_id, event.step,
              json.dumps(data["payload"]), data["at"], prev, _hash(prev, body)),
         )
 
 
-def read_audit(run_id: str | None = None) -> list[dict]:
+def read_audit(run_id: str | None = None, action: str | None = None) -> list[dict]:
+    """All rows in order, optionally only one run's and/or one action's."""
+    where: list[str] = []
+    params: list[Any] = []
+    for column, value in (("run_id", run_id), ("action", action)):
+        if value is not None:
+            where.append(f"{column} = %s")
+            params.append(value)
+    sql = "SELECT * FROM audit_log" + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY id"
     with connect() as conn:
-        if run_id is None:
-            return conn.execute("SELECT * FROM audit_log ORDER BY id").fetchall()
-        return conn.execute("SELECT * FROM audit_log WHERE run_id = %s ORDER BY id", (run_id,)).fetchall()
+        return conn.execute(sql, params).fetchall()
 
 
 def verify_chain() -> tuple[bool, str]:
     prev = GENESIS
     for row in read_audit():
-        event = AuditEvent(run_id=row["run_id"], user_id=row["user_id"], agent_id=row["agent_id"],
+        event = AuditEvent(action=row["action"], run_id=row["run_id"], user_id=row["user_id"], agent_id=row["agent_id"],
                            step=row["step"], payload=row["payload"], at=row["at"])
         if row["prev_hash"] != prev or row["hash"] != _hash(prev, _canonical(event)):
             return False, f"audit chain broken at id {row['id']}"

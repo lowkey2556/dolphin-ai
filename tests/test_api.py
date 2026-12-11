@@ -68,6 +68,6 @@ def test_run_roles_and_audit(client):
     ack = next(e for e in events if e["step"] == "escalate_officer" and "wait" in e["payload"])
     assert ack["payload"]["by"]["username"] == "master1"      # spoofed "by" was overwritten
     assert client.get("/audit", headers=crew).status_code == 403
-    logins = client.get("/audit?run_id=auth", headers=master).json()
+    logins = client.get("/audit?action=login", headers=master).json()
     assert {e["payload"]["username"] for e in logins} >= {"off1", "master1", "crew1"}
     assert client.get("/audit/verify", headers=admin).json() == {"ok": True, "message": "ok"}
