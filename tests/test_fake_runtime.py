@@ -1,5 +1,6 @@
 """The hand-written ESE config end to end on the real blocks, via the fake runtime."""
 
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -12,7 +13,8 @@ from fakeruntime.runner import MAX_PASSES_PER_STEP, FakeRuntime
 
 ROOT = Path(__file__).parents[1]
 CONFIG = AgentConfig.model_validate(yaml.safe_load((ROOT / "configs" / "ese_entry_m1.yaml").read_text(encoding="utf-8")))
-GOOD = {"O2": 20.9, "CO2": 0.1, "LFL": 0, "H2S": 0, "CO": 0}
+GOOD = {"O2": 20.9, "CO2": 0.1, "LFL": 0, "H2S": 0, "CO": 0, "detector_id": "GAS-001",
+        "calibration_valid_until": (date.today() + timedelta(days=60)).isoformat()}
 OFFICER = {"user_id": "2", "username": "dev_master", "roles": ["master", "officer"]}
 ALL_PRECONDITIONS = ["risk_assessed", "isolated", "ventilated", "vent_stopped", "rescue_ready", "comms"]
 

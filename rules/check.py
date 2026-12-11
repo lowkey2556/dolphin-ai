@@ -51,7 +51,7 @@ def _check_one(rs: RuleSetFile, rule: Rule, readings: dict) -> RuleCheckResult:
         return result("missing", f"INVALID: {rule.input} reading '{raw}' is not a number.")
     if not value.is_finite() or (isinstance(raw, float) and math.isnan(raw)):
         return result("missing", f"INVALID: {rule.input} reading is not a finite number.")
-    if value < 0:
+    if value < 0 and not rule.allow_negative:
         return result("missing", f"INVALID: {rule.input} reading {raw} is negative.")
 
     unit = rule.unit
@@ -63,6 +63,10 @@ def _check_one(rs: RuleSetFile, rule: Rule, readings: dict) -> RuleCheckResult:
         limit = _dec(rule.value)
         ok = value < limit
         return result(ok, f"{rule.input} {raw} {unit}: {'OK' if ok else 'FAIL'}, must be below {rule.value} {unit}.")
+    if rule.check == "at_least":
+        limit = _dec(rule.value)
+        ok = value >= limit
+        return result(ok, f"{rule.input} {raw} {unit}: {'OK' if ok else 'FAIL'}, must be at least {rule.value:g} {unit}.")
     # less_than_fraction_of_oel
     if rule.oel is None or rule.oel.value is None:
         return result("not_configured", f"NOT CONFIGURED: no approved exposure limit for {rule.input} yet. "
