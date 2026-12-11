@@ -1,8 +1,9 @@
 """Safety scenarios for check_rules. A failing test here blocks the merge.
 
-The real ese_atmosphere_v1 has no OEL values yet (TODO). To test the toxic-gas
-logic, a copy is written to a temp dir with TEST-ONLY OELs (H2S 10 ppm,
-CO 20 ppm). These are not exposure limits and are never shipped.
+The boundary tests use a copy of ese_atmosphere_v1 in a temp dir with TEST-ONLY
+OELs (H2S 10 ppm, CO 20 ppm), so they keep testing the logic whatever the real
+limits are. The real rule set uses UK HSE EH40/2005 (2020), 8-hour TWA:
+H2S 5 ppm and CO 20 ppm, so entry below 2.5 ppm H2S and 10 ppm CO.
 """
 
 import math
@@ -92,13 +93,30 @@ def test_all_good_readings_pass_with_test_oels(fixture_dir):
     assert len(results) == 5 and all_passed(results)
 
 
-def test_real_rule_set_fails_toxic_gases_until_oel_chosen():
+def test_real_rule_set_gives_go_for_clean_readings():
     results = check_rules("ese_atmosphere_v1", GOOD)
-    assert result_for(results, "O2").passed
+    assert len(results) == 5 and all_passed(results)
     for gas in ("H2S", "CO"):
-        r = result_for(results, gas)
-        assert not r.passed and r.status == "not_configured" and r.message.startswith("NOT CONFIGURED")
-    assert not all_passed(results)
+        assert "EH40/2005" in result_for(results, gas).threshold_source
+
+
+# Real limits: 0.5 x EH40 2020 8-hour TWA (H2S 5 ppm, CO 20 ppm).
+REAL_TOXIC = [
+    ("H2S", 2.49, True),
+    ("H2S", 2.5, False),
+    ("H2S", 2.51, False),
+    ("CO", 9.99, True),
+    ("CO", 10, False),
+    ("CO", 10.01, False),
+]
+
+
+@pytest.mark.parametrize("gas,reading,expected", REAL_TOXIC, ids=lambda v: str(v))
+def test_real_rule_set_toxic_gas_limits(gas, reading, expected):
+    results = check_rules("ese_atmosphere_v1", {**GOOD, gas: reading})
+    r = result_for(results, gas)
+    assert r.passed is expected and r.status == ("pass" if expected else "fail")
+    assert all_passed(results) is expected
 
 
 def test_extra_readings_are_ignored(fixture_dir):

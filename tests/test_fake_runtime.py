@@ -87,14 +87,14 @@ def test_full_entry_with_gas_retest_loop_escalation_and_approval(fixture_rules):
     assert all(e.run_id == run.run_id and e.agent_id == "ese_entry_m1" for e in audit)
 
 
-def test_real_rule_set_is_no_go_until_oel_chosen():
+def test_real_rule_set_uses_eh40_limits():
     rt, _ = runtime()
     run = rt.start(CONFIG, user_id="1", user_roles=["officer"])
     rt.send(run.run_id, {"values": {"space_name": "x", "reason": "y", "entrants": "a", "attendant": "b"}})
     rt.send(run.run_id, {"ticked": ALL_PRECONDITIONS})
-    rt.send(run.run_id, {"values": GOOD})
+    rt.send(run.run_id, {"values": {**GOOD, "CO": 10}})          # CO entry limit is below 10 ppm
     assert run.current == "escalate_officer"
-    assert "NOT CONFIGURED" in run.outputs["atmosphere_check"]["results"][3]["message"]
+    assert "must be below 10 ppm" in run.outputs["atmosphere_check"]["results"][4]["message"]
 
 
 def test_failed_precondition_escalates():

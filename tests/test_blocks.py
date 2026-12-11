@@ -49,9 +49,11 @@ def test_ask_inputs_types():
 def test_rule_check_go_and_no_go(tmp_path):
     readings = {"gas": {"values": {"O2": 20.9, "CO2": 0.1, "LFL": 0, "H2S": 0, "CO": 0}}}
     out = RuleCheck().run({"rule_set": "ese_atmosphere_v1", "readings_from": "gas"}, state(outputs=readings))
-    # Real rule set: toxic-gas OELs are still TODO, so this is a NO-GO.
+    assert out.outcome == "pass" and out.output["go"] is True
+    # H2S at 2.5 ppm is 50% of the EH40 2020 limit (5 ppm): must be below, so NO-GO.
+    readings["gas"]["values"]["H2S"] = 2.5
+    out = RuleCheck().run({"rule_set": "ese_atmosphere_v1", "readings_from": "gas"}, state(outputs=readings))
     assert out.outcome == "fail" and out.message.startswith("NO-GO") and out.output["go"] is False
-    assert "NOT CONFIGURED" in out.message
 
 
 def test_rule_check_missing_step_and_unknown_set():
