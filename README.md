@@ -1,44 +1,151 @@
-# Dolphin agent builder
+<div align="center">
 
-See [docs/build-plan.md](docs/build-plan.md) for scope, contracts and milestones.
+# 🐬 Dolphin AI
 
-## Layout
+### Seafarers describe the agent they need in plain words, and Dolphin builds it.
 
-| Folder | Owner | What |
-| --- | --- | --- |
-| `contracts/` | shared | Day-one Pydantic models and function signatures (change only by joint PR) |
-| `blocks/` | Person A | BlockSpecs, `Block.run()` interface (`base.py`, proposed for contracts), the 8 block implementations, config validator, report templates |
-| `rules/` | Person A | Approved rule-set files, loader, `check_rules()` |
-| `knowledge/` | Person A | PDF parsing, embeddings, FAISS index, hybrid search, eval set, quiz banks |
-| `records/` | Person A | JWT logins and roles, append-only audit log (`write_audit()`) |
-| `fakeruntime/` | Person A | Test runtime that runs any config on the real blocks (replaced by Person B's LangGraph runtime) |
-| `api/` | shared | FastAPI app |
-| `db/` | Person A | PostgreSQL schema |
-| `configs/` | shared | Agent configs (YAML); `dev_users.yaml` holds DEV-ONLY test logins |
-| `docs/samples/` | Person A | SAMPLE SMS documents (Markdown and PDF) |
+Safety-checked, document-grounded agents for ships: enclosed space entry, engine room inspections, crew training and more.
 
-## Run with Docker
+![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker_Compose-2496ED?logo=docker&logoColor=white)
+![FAISS](https://img.shields.io/badge/FAISS-CPU-0467DF)
+![Runs on CPU](https://img.shields.io/badge/GPU-not_needed-success)
+![No paid APIs](https://img.shields.io/badge/paid_APIs-none-success)
+![Tests](https://img.shields.io/badge/tests-pytest-0A9EDC?logo=pytest&logoColor=white)
 
-Everything runs on CPU. The first ingest downloads the e5-base and bge-reranker-base models (about 2 GB) into the `models` volume. After that, no network is needed.
+</div>
 
+> [!IMPORTANT]
+> Every document in `docs/samples/` is a **SAMPLE**, not a company safety management system. Limits and approvers are drafts until a company signs them off.
+
+---
+
+## ✨ What it does
+
+- **Builds agents from a request.** "Guide crew through enclosed space entry and check gas readings before the permit" becomes a working, step-by-step agent, with no code written for it.
+- **Answers from your own procedures.** Every answer cites the document, section and page it came from.
+- **Keeps the AI away from safety decisions.** Gas limits and GO/NO-GO come from approved rule files checked by plain Python. The AI can explain a result, never decide it.
+- **Runs on board.** CPU only, no paid services, everything starts with one command.
+
+## 🧭 How it works
+
+```mermaid
+flowchart LR
+    U["👤 Crew request<br/><i>plain words</i>"] --> B["🛠️ Builder<br/><i>local LLM</i>"]
+    B --> C["📄 Agent config<br/><i>YAML</i>"]
+    C --> V{"✅ Validator<br/>blocks · rule sets ·<br/>risk tier · approvers"}
+    V -- errors --> B
+    V -- valid --> R["⚙️ Runtime"]
+    R --> K["🧩 Blocks"]
+    K --> S["🔎 Document search<br/>with citations"]
+    K --> G["🧪 Gas rule check<br/>GO / NO-GO"]
+    K --> A["✍️ Approvals<br/>by role"]
+    R --> L[("🔒 Audit log<br/>append-only")]
 ```
+
+Every agent is a combination of eight **blocks**:
+
+| Block | What it does |
+| --- | --- |
+| `ask_inputs` | A form: space details, gas readings, detector calibration date |
+| `search_docs` | Finds the answer in company procedures, with citations |
+| `rule_check` | Checks readings against an approved rule set: GO or NO-GO |
+| `checklist` | Items to tick before continuing |
+| `quiz` | Multiple-choice questions for training, each answer cited |
+| `approval` | Waits for the right person, e.g. the master authorising a permit |
+| `escalate` | Alerts officers when something fails, with a timeout |
+| `template` | Fixed-wording records: entry permit, gas test record |
+
+## 🛡️ Safety by design
+
+| Rule | How |
+| --- | --- |
+| Limits come only from approved files | [`rules/ese_atmosphere_v1.yaml`](rules/ese_atmosphere_v1.yaml): every value cites its source. Configs name a rule set, never a number. |
+| Enclosed space atmosphere | O₂ 20.9 %, CO₂ < 0.5 %, flammable gas < 1 % LFL (IMO MSC.581(110) para 7.4); H₂S < 2.5 ppm, CO < 10 ppm (50 % of UK HSE EH40/2005 limits, [why](docs/exposure-limit-options.md)) |
+| Missing or unusable reading | Always NO-GO |
+| Gas detector calibration | Overdue or missing date → NO-GO (MSC.581(110) para 7.2) |
+| Who approves | Company settings in [`rules/policy/roles.yaml`](rules/policy/roles.yaml): permit prepared by the chief officer or chief engineer, authorised by the master |
+| High-risk requests | Enclosed space, gas testing, hot work, isolation, work at height → safety-critical, needs the master's approval ([`rules/policy/risk_tiers.yaml`](rules/policy/risk_tiers.yaml)) |
+| Four eyes | Nobody approves their own request |
+| Records | Append-only audit log with a hash chain that detects tampering |
+
+## 🚀 Quick start
+
+Needs Docker Desktop. The first ingest downloads two small AI models (about 2 GB); after that it runs offline.
+
+```bash
 docker compose up -d --build
-docker compose exec api python scripts/seed_users.py
+docker compose exec api python scripts/seed_users.py                       # DEV-ONLY test logins
 docker compose exec api sh -c "python -m knowledge.ingest docs/samples/*.pdf"
-docker compose exec api python -m knowledge.check
-docker compose exec api python -m knowledge.evaluate
-docker compose exec api python -m pytest
+docker compose exec api python -m knowledge.check                          # index matches the database
+docker compose exec api python -m pytest                                   # full test suite
 ```
 
-API: `POST /auth/login`, `GET /search`, `POST /runs`, `POST /runs/{id}/events`, `GET /audit`, `GET /blocks`, `GET /rule-sets`. Docs at http://localhost:8000/docs.
+Then open the API docs at **http://localhost:8000/docs**.
 
-## Local tests
+<details>
+<summary><b>API endpoints</b></summary>
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/auth/login` | Log in, get a token |
+| `GET` | `/auth/me` | Who am I, which roles |
+| `GET` | `/search?q=…&tags=…` | Cited document search |
+| `POST` | `/runs` | Start an agent |
+| `POST` | `/runs/{id}/events` | Answer a step: values, ticks, approval… |
+| `GET` | `/runs/{id}` | Where a run is |
+| `GET` | `/blocks` · `/rule-sets` · `/approval-policies` | What the builder can use |
+| `GET` | `/audit` · `/audit/verify` | Audit log and tamper check |
+| `GET` | `/health` | API and database status |
+
+</details>
+
+## 🧰 Tech stack
+
+| | |
+| --- | --- |
+| **Backend** | Python 3.11 · FastAPI · Pydantic · PostgreSQL 16 (psycopg) |
+| **Search** | PyMuPDF parsing · `multilingual-e5-base` embeddings · FAISS · PostgreSQL full text · `bge-reranker-base` |
+| **Safety** | Plain-Python rule checks on YAML rule sets · JSON Schema validation |
+| **Access** | JWT logins with roles · scrypt password hashing |
+| **Ops** | Docker Compose · CPU-only PyTorch · pytest |
+
+No LangChain, no GPU, no paid APIs.
+
+## 📁 Project layout
 
 ```
+contracts/     shared models and interfaces (changed only by a jointly reviewed PR)
+blocks/        the 8 blocks, their settings schemas, config validator, report templates
+rules/         rule sets, check_rules(), risk tiers and role settings (rules/policy/)
+knowledge/     PDF parsing, embeddings, FAISS index, hybrid search, eval sets, quiz banks
+records/       logins, roles and the append-only audit log
+fakeruntime/   test runtime that runs any config on the real blocks
+api/           FastAPI app
+db/            PostgreSQL schema
+configs/       agent configs (YAML) and DEV-ONLY test users
+docs/          plan, decisions, search tuning, SAMPLE documents
+tests/         pytest suite: safety scenarios, search, blocks, API
+```
+
+## 🧪 Tests without Docker
+
+```bash
 python -m venv .venv
 .venv/Scripts/pip install torch --index-url https://download.pytorch.org/whl/cpu
 .venv/Scripts/pip install -e ".[dev,docs,ml]"
-.venv/Scripts/python -m pytest                       # DB tests skip without DATABASE_URL
+.venv/Scripts/python -m pytest
 ```
 
-With the compose database running, set `DATABASE_URL=postgresql://dolphin:dolphin_dev_only@localhost:5432/dolphin` to include the DB tests. Set `RUN_SEARCH_EVAL=1` to run the real-model search eval.
+Database tests run when `DATABASE_URL` points at the Compose database (`postgresql://dolphin:dolphin_dev_only@localhost:5432/dolphin`). Set `RUN_SEARCH_EVAL=1` to also run the real-model search evaluation.
+
+## 📚 Docs
+
+| | |
+| --- | --- |
+| [Exposure-limit options](docs/exposure-limit-options.md) | Why H₂S and CO limits come from UK HSE EH40 2020 |
+| [Search tuning](docs/search-tuning.md) | How search reaches 9/10 on a held-out question set |
+| [Screen requirements](docs/mockup-requirements.md) | Every function on the target screens, and the decisions made |
+| [Contract changes](docs/contracts-notes.md) | Agreed changes to the shared interfaces |
