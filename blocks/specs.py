@@ -26,7 +26,8 @@ ASK_INPUTS = BlockSpec(
         "to the user, and a type (text, number, choice, yes_no or date). Use it for "
         "anything the agent needs to know from the person running it. For gas "
         "readings, name the fields exactly as the rule set's inputs (O2, CO2, LFL, "
-        "H2S, CO) so the rule check can read them."
+        "H2S, CO) so the rule check can read them, and add a date field named "
+        "calibration_valid_until for the gas detector's calibration."
     ),
     settings_schema={
         "$schema": SCHEMA,
@@ -91,7 +92,8 @@ RULE_CHECK = BlockSpec(
         "id and the step that collected the readings. The result is pass or fail "
         "per rule, with the source of each limit. Never put limit numbers here: "
         "the limits come only from the approved rule-set file. A missing reading "
-        "fails. Use 'next' with pass and fail branches after this step."
+        "fails. A gas detector whose calibration_valid_until date has passed, or "
+        "is missing, fails too. Use 'next' with pass and fail branches after this step."
     ),
     settings_schema={
         "$schema": SCHEMA,
