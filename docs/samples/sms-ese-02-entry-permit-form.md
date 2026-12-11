@@ -71,8 +71,8 @@ Record steady readings, taken in line with SMS-ESE-03, at several levels. Accept
 | Oxygen (% vol) | | 20.9% | | |
 | Carbon dioxide (% vol) | | less than 0.5% (5,000 ppm) | | |
 | Flammable gas (% LFL) | | less than 1% LFL | | |
-| Hydrogen sulphide (ppm) | | less than 50% of OEL (OEL: TODO-VERIFY) | | |
-| Carbon monoxide (ppm) | | less than 50% of OEL (OEL: TODO-VERIFY) | | |
+| Hydrogen sulphide (ppm) | | less than 2.5 ppm (50% of OEL 5 ppm, EH40 2020) | | |
+| Carbon monoxide (ppm) | | less than 10 ppm (50% of OEL 20 ppm, EH40 2020) | | |
 | Other toxic gas from risk assessment | | less than 50% of OEL | | |
 
 ## 5 Section 2: Pre-entry checks (each entrant)

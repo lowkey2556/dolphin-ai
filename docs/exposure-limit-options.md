@@ -1,6 +1,6 @@
 # Exposure-limit source for H₂S and CO: options
 
-11 Dec 2026, Person A. **For a team decision.** Nothing has been changed in the rule set yet.
+11 Dec 2026, Person A. **Decided 11 Dec 2026 (Person B): option A, EH40 2020, 8-hour TWA.** Applied in `rules/ese_atmosphere_v1.yaml` v0.2.0-draft.
 
 ## Why this is needed
 
