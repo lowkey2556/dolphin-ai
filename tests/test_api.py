@@ -1,0 +1,73 @@
+"""API with logins, roles, runs and audit (needs the database)."""
+
+import pytest
+from fastapi.testclient import TestClient
+
+import api.main as main
+from blocks.library import SearchDocs
+from contracts.models import Citation, SearchResult
+from records.auth import create_user
+
+USERS = {"crew1": ["crew"], "off1": ["officer"], "master1": ["master", "officer"], "admin1": ["admin"]}
+
+
+@pytest.fixture
+def client(db, monkeypatch):
+    for name, roles in USERS.items():
+        create_user(name, f"pw-{name}-123", roles)
+    fake = SearchDocs(search_fn=lambda q, t, k: [SearchResult(
+        text="t", score=1, citation=Citation(doc_id="SMS-ESE-03", section="3.2", page=1, quote="q"))])
+    monkeypatch.setitem(main.runtime.blocks, "search_docs", fake)
+    return TestClient(main.app)
+
+
+def token(client, name):
+    r = client.post("/auth/login", json={"username": name, "password": f"pw-{name}-123"})
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+def test_login_required_and_bad_password(client):
+    assert client.post("/runs", json={"config_id": "ese_entry_m1"}).status_code == 401
+    assert client.post("/auth/login", json={"username": "off1", "password": "nope"}).status_code == 401
+    assert client.get("/auth/me", headers={"Authorization": "Bearer junk"}).status_code == 401
+    assert client.get("/auth/me", headers=token(client, "off1")).json()["roles"] == ["officer"]
+
+
+def test_crew_cannot_run_a_draft_agent(client):
+    r = client.post("/runs", json={"config_id": "ese_entry_m1"}, headers=token(client, "crew1"))
+    assert r.status_code == 403 and "published" in r.text
+
+
+def test_run_roles_and_audit(client):
+    off, master, crew, admin = (token(client, n) for n in ("off1", "master1", "crew1", "admin1"))
+    run = client.post("/runs", json={"config_id": "ese_entry_m1"}, headers=off).json()
+    rid = run["run_id"]
+    assert run["status"] == "waiting_input" and run["current_step"] == "space_details"
+    # someone else can't type into this person's run
+    assert client.post(f"/runs/{rid}/events", json={"values": {}}, headers=crew).status_code == 403
+    assert client.get(f"/runs/{rid}", headers=crew).status_code == 403
+
+    def send(ev, who=off):
+        r = client.post(f"/runs/{rid}/events", json=ev, headers=who)
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    send({"values": {"space_name": "No. 2 DB", "reason": "survey", "entrants": "A", "attendant": "B"}})
+    send({"ticked": ["risk_assessed", "isolated", "ventilated", "vent_stopped", "rescue_ready", "comms"]})
+    v = send({"values": {"O2": 20.9, "CO2": 0.1, "LFL": 0, "H2S": 0, "CO": 0}})
+    # Real rule set: H2S/CO limits not configured yet -> NO-GO and escalation
+    assert v["current_step"] == "escalate_officer" and v["status"] == "waiting_event"
+    assert client.post(f"/runs/{rid}/events", json={"ack": True}, headers=crew).status_code == 403
+    v = send({"ack": True, "by": {"user_id": "999", "roles": ["admin"]}}, who=master)
+    assert v["current_step"] == "gas_readings"
+
+    events = client.get(f"/audit?run_id={rid}", headers=master).json()
+    steps = [e["step"] for e in events]
+    assert steps[0] == "run_started" and "atmosphere_check" in steps
+    ack = next(e for e in events if e["step"] == "escalate_officer" and "wait" in e["payload"])
+    assert ack["payload"]["by"]["username"] == "master1"      # spoofed "by" was overwritten
+    assert client.get("/audit", headers=crew).status_code == 403
+    logins = client.get("/audit?run_id=auth", headers=master).json()
+    assert {e["payload"]["username"] for e in logins} >= {"off1", "master1", "crew1"}
+    assert client.get("/audit/verify", headers=admin).json() == {"ok": True, "message": "ok"}

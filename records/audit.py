@@ -1,0 +1,62 @@
+"""write_audit(): Person A's implementation of the contract. Append-only.
+
+Rows can't be updated or deleted (database trigger). Each row stores the
+previous row's hash and its own, so verify_chain() can detect tampering by
+anyone who bypasses the trigger (e.g. a superuser).
+"""
+
+import hashlib
+import json
+from datetime import timezone
+
+from contracts.models import AuditEvent
+from records.db import connect
+
+GENESIS = "0" * 64
+_LOCK_KEY = 0x0D01_A0D1  # advisory lock serialising appends to the chain
+
+
+def _canonical(event: AuditEvent) -> str:
+    at = event.at if event.at.tzinfo else event.at.replace(tzinfo=timezone.utc)
+    return json.dumps({
+        "run_id": event.run_id, "user_id": event.user_id, "agent_id": event.agent_id,
+        "step": event.step, "payload": event.payload,
+        "at": at.astimezone(timezone.utc).isoformat(),
+    }, sort_keys=True, separators=(",", ":"), default=str)
+
+
+def _hash(prev_hash: str, body: str) -> str:
+    return hashlib.sha256((prev_hash + body).encode("utf-8")).hexdigest()
+
+
+def write_audit(event: AuditEvent) -> None:
+    body = _canonical(event)
+    with connect() as conn, conn.transaction():
+        conn.execute("SELECT pg_advisory_xact_lock(%s)", (_LOCK_KEY,))
+        row = conn.execute("SELECT hash FROM audit_log ORDER BY id DESC LIMIT 1").fetchone()
+        prev = row["hash"] if row else GENESIS
+        data = json.loads(body)
+        conn.execute(
+            "INSERT INTO audit_log (run_id, user_id, agent_id, step, payload, at, prev_hash, hash)"
+            " VALUES (%s, %s, %s, %s, %s::jsonb, %s, %s, %s)",
+            (event.run_id, event.user_id, event.agent_id, event.step,
+             json.dumps(data["payload"]), data["at"], prev, _hash(prev, body)),
+        )
+
+
+def read_audit(run_id: str | None = None) -> list[dict]:
+    with connect() as conn:
+        if run_id is None:
+            return conn.execute("SELECT * FROM audit_log ORDER BY id").fetchall()
+        return conn.execute("SELECT * FROM audit_log WHERE run_id = %s ORDER BY id", (run_id,)).fetchall()
+
+
+def verify_chain() -> tuple[bool, str]:
+    prev = GENESIS
+    for row in read_audit():
+        event = AuditEvent(run_id=row["run_id"], user_id=row["user_id"], agent_id=row["agent_id"],
+                           step=row["step"], payload=row["payload"], at=row["at"])
+        if row["prev_hash"] != prev or row["hash"] != _hash(prev, _canonical(event)):
+            return False, f"audit chain broken at id {row['id']}"
+        prev = row["hash"]
+    return True, "ok"

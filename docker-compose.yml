@@ -1,4 +1,4 @@
-# M0: API + PostgreSQL. Person B adds the React app service.
+# API + PostgreSQL. Person B adds the React app service.
 services:
   db:
     image: postgres:16
@@ -18,9 +18,18 @@ services:
     build: .
     environment:
       DATABASE_URL: postgresql://dolphin:dolphin_dev_only@db:5432/dolphin
+      JWT_SECRET: dev-only-jwt-secret-change-me-0123456789   # DEV ONLY
+      EMBED_MODEL: intfloat/multilingual-e5-base
+      RERANK_MODEL: BAAI/bge-reranker-base
     ports: ["8000:8000"]
+    volumes:
+      - ./docs/samples:/app/docs/samples:ro   # source documents
+      - index:/app/data                       # FAISS index
+      - models:/models                        # Hugging Face model cache (download once)
     depends_on:
       db: {condition: service_healthy}
 
 volumes:
   pgdata:
+  index:
+  models:
