@@ -15,7 +15,7 @@ from typing import Any, Callable
 
 import yaml
 
-from blocks.base import BlockOutcome, RunState
+from contracts.models import BlockOutcome, RunState
 from blocks.registry import get_block
 from contracts.models import Citation, SearchResult
 from rules.check import UnknownRuleSet, all_passed, check_rules

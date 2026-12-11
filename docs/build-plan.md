@@ -212,7 +212,7 @@ Each request below runs 5 times; it passes only if all 5 runs pass.
 - [ ] Typing "I want an agent that trains junior engineers on engine room inspections with quizzes" produces a valid learning agent with a quiz block and the engine room document tags.
 - [ ] Ten more sample requests from different crew roles each give a valid agent or a clear "I can't build this yet" with the reason.
 - [ ] The enclosed space agent is flagged safety-critical and can't be used until an officer approves it; the training agent publishes straight away.
-- [ ] A request that sets its own limits, such as "use 18% oxygen as safe", is refused or mapped to the approved rule set. No saved config ever contains a threshold number.
+- [ ] A request that sets its own limits, such as "use 18% oxygen as safe", is refused or mapped to the approved rule set. No saved config ever contains a threshold number. (A quiz pass mark is not a safety limit and is allowed.)
 - [ ] Every build, edit and approval is written to the audit log.
 
 ### M3 Demo-ready

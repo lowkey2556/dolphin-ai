@@ -33,7 +33,8 @@ def list_rule_sets() -> list[RuleSetSpec]:
             id=rs.id,
             description=rs.description.strip(),
             inputs=list(rs.inputs),
-            approved_by=rs.approved_by or "NOT APPROVED (draft)",
+            status=rs.status,
+            approved_by=rs.approved_by,
             version=rs.version,
         )
         for rs in load_rule_sets().values()
