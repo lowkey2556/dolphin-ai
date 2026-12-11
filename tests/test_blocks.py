@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from blocks.base import RunState
+from contracts.models import RunState
 from blocks.library import (Approval, AskInputs, Checklist, Escalate, Quiz, QUIZ_BANKS, RuleCheck,
                             SearchDocs, TemplateBlock, default_blocks)
 from blocks.registry import list_blocks

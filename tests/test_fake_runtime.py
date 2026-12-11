@@ -113,6 +113,7 @@ def test_loop_cap_stops_endless_reescalation():
     for _ in range(MAX_PASSES_PER_STEP):
         rt.send(run.run_id, {"timeout": True})
     assert run.status == "stopped" and "Loop cap" in run.message
+    assert run.message.startswith("NO-GO") and run.last_outcome == "fail"
 
 
 def test_sending_to_finished_run_is_refused(fixture_rules):
