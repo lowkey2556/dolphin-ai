@@ -5,7 +5,7 @@ schema_version: "1.0"
 id: ese_entry_m1
 name: Enclosed space entry (M1 hand-written)
 purpose: "Guide crew through enclosed space entry and check gas readings before the permit"
-roles_allowed: [crew, officer, master]
+roles_allowed: [crew, officer, chief_officer, chief_engineer, master]
 knowledge_tags: [enclosed_space, permit, gas_testing, rescue]
 rule_sets: [ese_atmosphere_v1]
 risk_tier: safety_critical
@@ -17,6 +17,7 @@ steps:
       intro: Which space, and why do you need to enter?
       fields:
         - {name: space_name, label: Space to enter, type: text}
+        - {name: space_type, label: Deck or engine space, type: choice, choices: [deck, engine]}
         - {name: reason, label: Reason for entry, type: text}
         - {name: entrants, label: Names of entrants, type: text}
         - {name: attendant, label: Attendant, type: text}
@@ -73,12 +74,22 @@ steps:
     wait: {for_event: escalation_ack, timeout_min: 15, on_timeout: escalate_officer}
     next: gas_readings            # loop: gas re-test after ventilation
 
-  - id: permit_approval
+  - id: permit_approval            # prepared by the responsible officer for this space
     block: approval
     settings:
-      approver_roles: [officer, master]    # open question in the plan (blocks M2)
-      subject: Enclosed space entry permit
+      policy: entry_permit_prepare
+      space_type_from: space_details
+      subject: Enclosed space entry permit (prepare)
       show_steps: [space_details, preconditions, gas_readings, atmosphere_check]
+    wait: {for_event: approval}
+    next: {pass: permit_authorise, fail: escalate_officer}
+
+  - id: permit_authorise           # authorised by the master
+    block: approval
+    settings:
+      policy: entry_permit_authorise
+      subject: Enclosed space entry permit (authorise)
+      show_steps: [space_details, gas_readings, atmosphere_check, permit_approval]
     wait: {for_event: approval}
     next: {pass: permit_record, fail: escalate_officer}
 
@@ -86,7 +97,7 @@ steps:
     block: template
     settings:
       template_id: ese_entry_permit
-      fields_from: [space_details, preconditions, gas_readings, atmosphere_check, permit_approval]
+      fields_from: [space_details, preconditions, gas_readings, atmosphere_check, permit_approval, permit_authorise]
     next: work_status
 
   - id: work_status

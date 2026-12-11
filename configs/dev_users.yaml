@@ -2,6 +2,8 @@
 users:
   - {username: dev_crew, password: dev-crew-pass-1, roles: [crew]}
   - {username: dev_officer, password: dev-officer-pass-1, roles: [officer]}
+  - {username: dev_chief_officer, password: dev-chief-officer-pass-1, roles: [chief_officer, officer]}
+  - {username: dev_chief_engineer, password: dev-chief-engineer-pass-1, roles: [chief_engineer, officer]}
   - {username: dev_master, password: dev-master-pass-1, roles: [master, officer]}
   - {username: dev_builder, password: dev-builder-pass-1, roles: [builder]}
   - {username: dev_admin, password: dev-admin-pass-1, roles: [admin]}

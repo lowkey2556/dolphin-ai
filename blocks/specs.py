@@ -7,6 +7,7 @@ e.g. "min_oxygen": 18 fails validation.
 """
 
 from contracts.models import BlockSpec
+from rules.roles import load_role_settings
 
 SCHEMA = "https://json-schema.org/draft/2020-12/schema"
 
@@ -191,18 +192,23 @@ QUIZ = BlockSpec(
 APPROVAL = BlockSpec(
     type="approval",
     description=(
-        "Stop and wait until a person in one of the given roles approves, for "
-        "example a responsible officer signing an entry permit. The run pauses "
-        "(use a wait for 'approval') and continues on 'pass' if approved or 'fail' "
-        "if rejected. The approver's name, role and time are recorded."
+        "Stop and wait until the right person approves, for example the responsible "
+        "officer preparing an entry permit and the master authorising it. Name the "
+        "approval policy by its id; the company's role settings say which roles that "
+        "means. Never list roles here. For a policy that depends on the space (deck or "
+        "engine), give the step that asked for space_type. The run pauses (use a wait "
+        "for 'approval') and continues on 'pass' if approved or 'fail' if rejected. "
+        "The approver's name, role and time are recorded."
     ),
     settings_schema={
         "$schema": SCHEMA,
         "type": "object",
         "additionalProperties": False,
-        "required": ["approver_roles", "subject"],
+        "required": ["policy", "subject"],
         "properties": {
-            "approver_roles": {"type": "array", "items": ROLE, "minItems": 1},
+            "policy": {"enum": sorted(load_role_settings().approvals),
+                       "description": "Approval policy id from the company role settings."},
+            "space_type_from": {**STEP_ID, "description": "Step whose values hold space_type (deck or engine)."},
             "subject": {"type": "string", "description": "What is being approved, e.g. 'Entry permit for No. 2 ballast tank'."},
             "show_steps": {
                 "type": "array", "items": STEP_ID,

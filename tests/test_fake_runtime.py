@@ -16,6 +16,8 @@ CONFIG = AgentConfig.model_validate(yaml.safe_load((ROOT / "configs" / "ese_entr
 GOOD = {"O2": 20.9, "CO2": 0.1, "LFL": 0, "H2S": 0, "CO": 0, "detector_id": "GAS-001",
         "calibration_valid_until": (date.today() + timedelta(days=60)).isoformat()}
 OFFICER = {"user_id": "2", "username": "dev_master", "roles": ["master", "officer"]}
+CHIEF_OFFICER = {"user_id": "3", "username": "dev_chief_officer", "roles": ["chief_officer", "officer"]}
+CHIEF_ENGINEER = {"user_id": "4", "username": "dev_chief_engineer", "roles": ["chief_engineer", "officer"]}
 ALL_PRECONDITIONS = ["risk_assessed", "isolated", "ventilated", "vent_stopped", "rescue_ready", "comms"]
 
 
@@ -51,7 +53,7 @@ def test_full_entry_with_gas_retest_loop_escalation_and_approval(fixture_rules):
     run = rt.start(CONFIG, user_id="1", user_roles=["officer"])
     assert run.status == "waiting_input" and run.current == "space_details"
     rt.send(run.run_id, {"values": {"space_name": "No. 2 DB tank", "reason": "Inspection",
-                                    "entrants": "A, B", "attendant": "C"}})
+                                    "entrants": "A, B", "attendant": "C", "space_type": "deck"}})
     rt.send(run.run_id, {"ticked": ALL_PRECONDITIONS})
     assert run.outputs["how_to_test"]["results"][0]["citation"]["section"] == "3.2"
     assert run.current == "gas_readings"
@@ -66,8 +68,14 @@ def test_full_entry_with_gas_retest_loop_escalation_and_approval(fixture_rules):
 
     rt.send(run.run_id, {"values": GOOD})                            # GO
     assert run.current == "permit_approval" and run.status == "waiting_input"
-    rt.send(run.run_id, {"decision": "approve", "by": {"user_id": "1", "username": "me", "roles": ["officer"]}})
+    rt.send(run.run_id, {"decision": "approve", "by": {"user_id": "1", "username": "me", "roles": ["chief_officer"]}})
     assert run.current == "permit_approval"                          # can't approve own request
+    rt.send(run.run_id, {"decision": "approve", "by": CHIEF_ENGINEER})
+    assert run.current == "permit_approval"                          # deck space: chief officer prepares
+    rt.send(run.run_id, {"decision": "approve", "by": CHIEF_OFFICER})
+    assert run.current == "permit_authorise"
+    rt.send(run.run_id, {"decision": "approve", "by": CHIEF_OFFICER})
+    assert run.current == "permit_authorise"                         # only the master authorises
     rt.send(run.run_id, {"decision": "approve", "by": OFFICER})
     assert "Enclosed space entry permit record" in run.outputs["permit_record"]["document"]
     assert run.current == "work_status"
@@ -92,7 +100,8 @@ def test_full_entry_with_gas_retest_loop_escalation_and_approval(fixture_rules):
 def test_real_rule_set_uses_eh40_limits():
     rt, _ = runtime()
     run = rt.start(CONFIG, user_id="1", user_roles=["officer"])
-    rt.send(run.run_id, {"values": {"space_name": "x", "reason": "y", "entrants": "a", "attendant": "b"}})
+    rt.send(run.run_id, {"values": {"space_name": "x", "reason": "y", "entrants": "a", "attendant": "b",
+                                    "space_type": "engine"}})
     rt.send(run.run_id, {"ticked": ALL_PRECONDITIONS})
     rt.send(run.run_id, {"values": {**GOOD, "CO": 10}})          # CO entry limit is below 10 ppm
     assert run.current == "escalate_officer"
@@ -102,7 +111,8 @@ def test_real_rule_set_uses_eh40_limits():
 def test_failed_precondition_escalates():
     rt, _ = runtime()
     run = rt.start(CONFIG, user_id="1", user_roles=["crew"])
-    rt.send(run.run_id, {"values": {"space_name": "x", "reason": "y", "entrants": "a", "attendant": "b"}})
+    rt.send(run.run_id, {"values": {"space_name": "x", "reason": "y", "entrants": "a", "attendant": "b",
+                                    "space_type": "engine"}})
     rt.send(run.run_id, {"ticked": ["risk_assessed"]})
     assert run.current == "escalate_officer"
 
@@ -110,7 +120,8 @@ def test_failed_precondition_escalates():
 def test_loop_cap_stops_endless_reescalation():
     rt, _ = runtime()
     run = rt.start(CONFIG, user_id="1", user_roles=["crew"])
-    rt.send(run.run_id, {"values": {"space_name": "x", "reason": "y", "entrants": "a", "attendant": "b"}})
+    rt.send(run.run_id, {"values": {"space_name": "x", "reason": "y", "entrants": "a", "attendant": "b",
+                                    "space_type": "engine"}})
     rt.send(run.run_id, {"ticked": []})
     for _ in range(MAX_PASSES_PER_STEP):
         rt.send(run.run_id, {"timeout": True})
