@@ -19,6 +19,7 @@ from contracts.models import BlockOutcome, RunState
 from blocks.registry import get_block
 from contracts.models import Citation, SearchResult
 from rules.check import UnknownRuleSet, all_passed, check_rules
+from rules.roles import NoApprovers, approvers_for
 
 TEMPLATES = Path(__file__).with_name("templates")
 QUIZ_BANKS = Path(__file__).resolve().parents[1] / "knowledge" / "quiz_banks"
@@ -202,7 +203,13 @@ class Approval:
     spec = get_block("approval")
 
     def run(self, settings: dict, state: RunState) -> BlockOutcome:
-        roles = settings["approver_roles"]
+        src = settings.get("space_type_from")
+        space_type = (state.outputs.get(src) or {}).get("values", {}).get("space_type") if src else None
+        try:
+            roles = approvers_for(settings["policy"], space_type)
+        except NoApprovers as exc:     # can't tell who may approve: never let anyone approve
+            return BlockOutcome(outcome="waiting", output={"subject": settings["subject"], "approver_roles": []},
+                                message=f"Cannot ask for approval: {exc}.")
         shown = {s: state.outputs.get(s) for s in settings.get("show_steps", [])}
         ev = state.event or {}
         if "decision" not in ev:
