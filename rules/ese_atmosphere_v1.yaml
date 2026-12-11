@@ -6,11 +6,13 @@
 # (wwwcdn.imo.org .../MSCResolutions/MSC.581(110).pdf, 31 pages) on 2026-12-10.
 #
 # Note under 7.4.2 in the resolution: national requirements may differ.
+# H2S and CO exposure limits: UK HSE EH40/2005, Fourth Edition 2020, Table 1,
+# 8-hour TWA, chosen by the team on 2026-12-11 (see docs/exposure-limit-options.md).
 # The thresholds here are read only by rules/ (plain Python). Agent configs
 # reference this file by id and never copy a number from it.
 
 id: ese_atmosphere_v1
-version: "0.1.0-draft"
+version: "0.2.0-draft"
 status: draft                 # draft | approved; check_rules refuses drafts outside tests
 approved_by: null             # TODO: officer/role who approves this rule set
 description: >
@@ -53,9 +55,9 @@ rules:
     fraction: 0.5
     fraction_source: "MSC.581(110) annex para 7.4.4 (less than 50% of the OEL); see also para 7.7"
     oel:
-      value: null             # TODO: H2S occupational exposure limit, ppm
-      basis: null             # TODO: e.g. 8-hour TWA
-      source: TODO            # TODO: named exposure-limit source (open question in build plan)
+      value: 5
+      basis: 8-hour TWA
+      source: "UK HSE EH40/2005 Workplace exposure limits, Fourth Edition 2020, Table 1 (hydrogen sulphide, CAS 7783-06-4)"
 
   - id: co_below_half_oel
     input: CO
@@ -64,6 +66,6 @@ rules:
     fraction: 0.5
     fraction_source: "MSC.581(110) annex para 7.4.4 (less than 50% of the OEL); see also para 7.7"
     oel:
-      value: null             # TODO: CO occupational exposure limit, ppm
-      basis: null             # TODO: e.g. 8-hour TWA
-      source: TODO            # TODO: named exposure-limit source (open question in build plan)
+      value: 20
+      basis: 8-hour TWA
+      source: "UK HSE EH40/2005 Workplace exposure limits, Fourth Edition 2020, Table 1 (carbon monoxide, CAS 630-08-0)"

@@ -56,7 +56,7 @@ This is a sample document written for the Dolphin agent builder demo. It is base
 
 5.2 National requirements may differ from these values (note to para 7.4).
 
-5.3 OEL values for hydrogen sulphide and carbon monoxide: TODO-VERIFY. The project has not yet chosen a named occupational exposure limit source. MSC.581(110) para 7.7 refers to OELs "given in accepted national or international standards".
+5.3 OEL values used on this ship: hydrogen sulphide 5 ppm and carbon monoxide 20 ppm, both 8-hour time-weighted averages from UK HSE EH40/2005, Fourth Edition 2020, Table 1. Entry is therefore allowed only below 2.5 ppm H₂S and below 10 ppm CO. MSC.581(110) para 7.7 refers to OELs "given in accepted national or international standards". Flag state or company rules may name a different source; if so, theirs applies.
 
 5.4 If the oxygen reading is below 20.9%, or any flammable or toxic gas is present even at low levels, treat the space as unsafe and follow section 7 of SMS-ESE-01 (para 6.5.3).
 
