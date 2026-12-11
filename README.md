@@ -32,17 +32,20 @@ Safety-checked, document-grounded agents for ships: enclosed space entry, engine
 ## 🧭 How it works
 
 ```mermaid
-flowchart LR
-    U["👤 Crew request<br/><i>plain words</i>"] --> B["🛠️ Builder<br/><i>local LLM</i>"]
-    B --> C["📄 Agent config<br/><i>YAML</i>"]
-    C --> V{"✅ Validator<br/>blocks · rule sets ·<br/>risk tier · approvers"}
-    V -- errors --> B
+flowchart TD
+    U["👤 Crew request in plain words"] --> B["🛠️ Builder (local LLM)"]
+    B --> C["📄 Agent config (YAML)"]
+    C --> V{"✅ Validator<br/>blocks · rule sets · risk tier · approvers"}
+    V -- "errors: try again" --> B
     V -- valid --> R["⚙️ Runtime"]
-    R --> K["🧩 Blocks"]
-    K --> S["🔎 Document search<br/>with citations"]
-    K --> G["🧪 Gas rule check<br/>GO / NO-GO"]
-    K --> A["✍️ Approvals<br/>by role"]
-    R --> L[("🔒 Audit log<br/>append-only")]
+    R --> K
+    subgraph K["🧩 Blocks"]
+        direction LR
+        S["🔎 Search with citations"]
+        G["🧪 Gas check: GO / NO-GO"]
+        A["✍️ Approval by role"]
+    end
+    R --> L[("🔒 Audit log, append-only")]
 ```
 
 Every agent is a combination of eight **blocks**:
