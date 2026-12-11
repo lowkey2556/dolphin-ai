@@ -12,6 +12,7 @@ import jsonschema
 from blocks.registry import list_blocks
 from contracts.models import AgentConfig
 from rules.registry import list_rule_sets
+from rules.risk import classify_request
 
 NUMBER_WITH_UNIT = re.compile(r"\d+(\.\d+)?\s*(%|ppm|percent)", re.IGNORECASE)
 
@@ -67,6 +68,10 @@ def validate_config(config: AgentConfig) -> list[str]:
 
     if uses_safety_block and config.risk_tier != "safety_critical":
         errors.append("risk_tier must be 'safety_critical' when a safety-critical block is used")
+    risk = classify_request(config.purpose)
+    if risk.tier == "safety_critical" and config.risk_tier != "safety_critical":
+        terms = ", ".join(sorted({m.term for m in risk.matches}))
+        errors.append(f"risk_tier must be 'safety_critical': the request mentions {terms}")
 
     # Belt and braces: no threshold-looking numbers anywhere in step settings text.
     for step in config.steps:
