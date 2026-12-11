@@ -1,0 +1,39 @@
+# Risk-tier rules: which requests count as safety-critical (DRAFT)
+#
+# A request that mentions any activity below makes the agent safety-critical:
+# it needs an officer's approval before anyone can use it. Matching is plain
+# Python on the user's request (AgentConfig.purpose), never an LLM decision.
+# A false match only adds an approval step, so terms err on the broad side.
+#
+# Each activity cites why it is listed. Sources marked TODO-VERIFY are a team
+# choice still to confirm against the company SMS; no clause numbers invented.
+
+id: risk_tiers_v1
+version: "0.1.0-draft"
+status: draft
+approved_by: null             # TODO: who approves this list (same open question as the rule set)
+
+activities:
+  - id: enclosed_space_entry
+    source: "IMO resolution MSC.581(110), Revised Recommendations for Entering Enclosed Spaces Aboard Ships"
+    terms: [enclosed space, confined space, tank entry, enter a tank, entering a tank,
+            void space, permit to enter, entry permit]
+
+  - id: atmosphere_testing
+    source: "IMO resolution MSC.581(110), annex para 7.4 (atmosphere testing before entry)"
+    terms: [gas test, gas testing, gas reading, gas detector, gas monitor, atmosphere test,
+            atmosphere testing, oxygen level, oxygen reading, toxic gas, h2s, hydrogen sulphide,
+            hydrogen sulfide, carbon monoxide]
+
+  - id: hot_work
+    source: "TODO-VERIFY: company SMS hot work procedure (team decision 2026-12-11 to treat as safety-critical)"
+    terms: [hot work, welding, flame cutting, cutting torch, burning work]
+
+  - id: energy_isolation
+    source: "TODO-VERIFY: company SMS isolation / lock-out procedure"
+    terms: [electrical isolation, energy isolation, lock out, lockout, tag out, tagout,
+            isolation permit]
+
+  - id: work_at_height
+    source: "TODO-VERIFY: company SMS working aloft procedure"
+    terms: [working aloft, work aloft, work at height, working at height, working over the side]
