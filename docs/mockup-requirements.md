@@ -1,6 +1,16 @@
 # Manager's mockups: what they require
 
-11 Dec 2026, Person A. **For Person B and the manager to agree.** Nothing here changes the plan until both people accept it.
+11 Dec 2026, Person A. Agreed with Person B on 11 Dec 2026; the manager left the gas-limit question to the team (see Decisions).
+
+## Decisions (11 Dec 2026)
+
+1. **Limits shown on screen come only from the approved rule set**, with the source of each value next to it. The mockup's "Limit (Company)" figures (O₂ 19.5–23.5 %, CO ≤ 25 ppm) are not used. The manager asked the team to choose; Person A's choice, agreed by Person B:
+   - The baseline stays `ese_atmosphere_v1`: MSC.581(110) for O₂, CO₂ and flammable gas, and EH40 2020 for H₂S and CO.
+   - A company may add its own rule set later, only from a named company SMS document and approved by an officer. It may be **stricter** than the baseline, never looser. Its O₂ lower bound can't go below 20.9 %, because 19.5 % would let someone enter a space MSC.581(110) treats as unsafe.
+   - Limits are shown as strict ("below 10 ppm"), as the rule check applies them, not "≤".
+2. **GO/NO-GO comes only from the rule check.** The AI summary may explain the result in plain words but never decides or restates safety on its own.
+3. **M2 stays as planned.** After M2, in this order: run history, then permit and checklist generation. Photo upload and learning progress come later.
+
 
 The manager shared four screens as the target for the product:
 1. Engine Room Inspection Agent, step 1 of 5 (Plan Inspection)
@@ -10,7 +20,7 @@ The manager shared four screens as the target for the product:
 
 The look doesn't have to match. **Every function shown has to be there**, and it can be better. This note lists each function, whether the plan covers it, and who would build it.
 
-## ⚠️ Two safety conflicts in screen 4: decide before building
+## Two safety conflicts in screen 4 (resolved, see Decisions)
 
 **1. The gas limits on the screen are not the ones the safety check uses.**
 
