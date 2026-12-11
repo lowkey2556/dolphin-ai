@@ -204,7 +204,7 @@ The dates assume one week for M0 and about three weeks for each later milestone,
 
 ### M2 Builder
 
-Blocked until the approver-roles question below is answered.
+~~Blocked until the approver-roles question below is answered.~~ Answered 11 Dec 2026 (see Open questions).
 
 Each request below runs 5 times; it passes only if all 5 runs pass.
 
@@ -235,7 +235,7 @@ Each request below runs 5 times; it passes only if all 5 runs pass.
 
 ### Open questions
 
-- [ ] **Blocks M2:** Which roles approve a safety-critical agent, and which approve an entry permit (master, chief officer, responsible officer)? Person B needs this for the approval steps. Get it answered before M1 ends.
+- [x] **Blocks M2:** Which roles approve a safety-critical agent, and which approve an entry permit (master, chief officer, responsible officer)? Decided 11 Dec 2026 (Person B): the permit is prepared by the responsible officer (chief officer for deck spaces, chief engineer for engine spaces) and authorised by the master; safety-critical agents are approved by the master. These are company settings in `rules/policy/roles.yaml`, not hard-coded.
 - [x] Which exposure-limit source do we cite for H₂S and CO in the sample rule set? Decided 11 Dec 2026: UK HSE EH40/2005 (Fourth Edition 2020), 8-hour TWA. See docs/exposure-limit-options.md.
 - [ ] Does Qwen2.5 7B produce valid configs often enough, or do we need 14B? Decide from the M2 acceptance runs.
 - [ ] Which ship server specs do we target, and is a GPU available for Ollama?

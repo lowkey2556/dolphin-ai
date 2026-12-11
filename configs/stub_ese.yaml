@@ -63,7 +63,7 @@ steps:
   - id: permit_approval
     block: approval
     settings:
-      approver_roles: [officer]
+      policy: entry_permit_authorise
       subject: Enclosed space entry permit
       show_steps: [space_details, gas_readings, atmosphere_check]
     wait: {for_event: approval}

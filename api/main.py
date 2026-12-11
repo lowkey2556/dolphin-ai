@@ -21,6 +21,7 @@ from fakeruntime.runner import FakeRuntime
 from records.audit import read_audit, verify_chain, write_audit
 from records.auth import AuthError, User, authenticate, create_token
 from rules.registry import list_rule_sets
+from rules.roles import load_role_settings
 from stubs.runner import run_stub
 
 CONFIGS = Path(__file__).resolve().parents[1] / "configs"
@@ -168,6 +169,12 @@ def send_event(run_id: str, event: dict, user: User = Depends(current_user)) -> 
 def audit(run_id: str | None = None, action: str | None = None,
           user: User = Depends(require_roles(*SUPERVISORS))) -> list[dict]:
     return read_audit(run_id, action)
+
+
+@app.get("/approval-policies")
+def approval_policies(user: User = Depends(current_user)) -> dict:
+    """Who approves what, from the company role settings (e.g. for the builder's publish flow)."""
+    return load_role_settings().model_dump()
 
 
 @app.get("/audit/verify")

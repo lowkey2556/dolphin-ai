@@ -1,0 +1,30 @@
+# Company roles and who approves what (DRAFT). A company edits this file;
+# nothing else changes. Agent configs name an approval policy by id and never
+# list approver roles themselves, the same way they name rule sets, not limits.
+#
+# Defaults chosen by the team on 2026-12-11 (Person B), in line with
+# MSC.581(110) annex para 2.6 (responsible person: master, chief mate, chief
+# engineer officer or second engineer officer) and para 5.1 (entry authorized
+# by the master or a responsible person nominated by the master).
+
+id: company_roles_v1
+version: "0.1.0-draft"
+status: draft
+approved_by: null               # TODO: who signs off the company's role settings
+
+roles: [crew, officer, chief_officer, chief_engineer, master, builder, admin]
+
+approvals:
+  entry_permit_prepare:
+    description: Prepares the enclosed space entry permit (the responsible officer for that space).
+    by_space_type:
+      deck: [chief_officer]
+      engine: [chief_engineer]
+
+  entry_permit_authorise:
+    description: Authorises the entry permit.
+    roles: [master]
+
+  agent_publish:
+    description: Approves a safety-critical agent before anyone can use it.
+    roles: [master]

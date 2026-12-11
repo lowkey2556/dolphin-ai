@@ -144,16 +144,36 @@ def test_quiz_bank_citations_quote_the_real_document(bank):
 
 # approval
 def test_approval_roles_and_four_eyes():
-    a, settings = Approval(), {"approver_roles": ["officer"], "subject": "Permit", "show_steps": ["gas"]}
-    assert a.run(settings, state()).outcome == "waiting"
-    crew = {"decision": "approve", "by": {"user_id": "11", "username": "c", "roles": ["crew"]}}
+    a, settings = Approval(), {"policy": "entry_permit_authorise", "subject": "Permit", "show_steps": ["gas"]}
+    first = a.run(settings, state())
+    assert first.outcome == "waiting" and first.output["approver_roles"] == ["master"]
+    crew = {"decision": "approve", "by": {"user_id": "11", "username": "c", "roles": ["crew", "officer"]}}
     assert a.run(settings, state(crew)).outcome == "waiting"
-    self_ok = {"decision": "approve", "by": {"user_id": "10", "username": "me", "roles": ["officer"]}}
+    self_ok = {"decision": "approve", "by": {"user_id": "10", "username": "me", "roles": ["master"]}}
     assert "own request" in a.run(settings, state(self_ok)).message
-    off = {"decision": "approve", "by": {"user_id": "12", "username": "o", "roles": ["officer"]}}
-    out = a.run(settings, state(off))
-    assert out.outcome == "pass" and out.output["by"]["username"] == "o"
-    assert a.run(settings, state({**off, "decision": "reject"})).outcome == "fail"
+    master = {"decision": "approve", "by": {"user_id": "12", "username": "m", "roles": ["master"]}}
+    out = a.run(settings, state(master))
+    assert out.outcome == "pass" and out.output["by"]["username"] == "m"
+    assert a.run(settings, state({**master, "decision": "reject"})).outcome == "fail"
+
+
+@pytest.mark.parametrize("space_type,role", [("deck", "chief_officer"), ("engine", "chief_engineer")])
+def test_permit_preparer_depends_on_space(space_type, role):
+    settings = {"policy": "entry_permit_prepare", "space_type_from": "details", "subject": "Permit"}
+    outputs = {"details": {"values": {"space_type": space_type}}}
+    other = "chief_engineer" if role == "chief_officer" else "chief_officer"
+    wrong = {"decision": "approve", "by": {"user_id": "12", "username": "x", "roles": [other, "master"]}}
+    right = {"decision": "approve", "by": {"user_id": "13", "username": "y", "roles": [role]}}
+    assert Approval().run(settings, state(wrong, outputs=outputs)).outcome == "waiting"
+    assert Approval().run(settings, state(right, outputs=outputs)).outcome == "pass"
+
+
+def test_permit_preparer_unknown_space_type_never_approves():
+    settings = {"policy": "entry_permit_prepare", "space_type_from": "details", "subject": "Permit"}
+    anyone = {"decision": "approve", "by": {"user_id": "12", "username": "x",
+                                            "roles": ["chief_officer", "chief_engineer", "master"]}}
+    out = Approval().run(settings, state(anyone, outputs={"details": {"values": {}}}))
+    assert out.outcome == "waiting" and "Cannot ask for approval" in out.message
 
 
 # escalate and template
