@@ -20,7 +20,7 @@ class Rule(BaseModel):
     id: str
     input: str
     unit: str
-    check: Literal["equals", "less_than", "at_least", "less_than_fraction_of_oel"]
+    check: Literal["equals", "less_than", "at_least", "at_most", "greater_than", "less_than_fraction_of_oel"]
     value: float | None = None
     source: str | None = None
     fraction: float | None = None
@@ -30,7 +30,7 @@ class Rule(BaseModel):
 
     @model_validator(mode="after")
     def every_value_has_a_source(self) -> "Rule":
-        if self.check in ("equals", "less_than", "at_least"):
+        if self.check in ("equals", "less_than", "at_least", "at_most", "greater_than"):
             if self.value is None or not self.source:
                 raise ValueError(f"rule {self.id}: '{self.check}' needs value and source")
         else:

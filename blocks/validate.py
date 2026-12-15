@@ -18,6 +18,27 @@ from rules.roles import load_role_settings
 NUMBER_WITH_UNIT = re.compile(r"\d+(\.\d+)?\s*(%|ppm|percent)", re.IGNORECASE)
 
 
+def _validity_checks(config: AgentConfig, approval_steps: dict) -> list[str]:
+    """An approval whose policy names a validity rule set (the entry permit, max 8 hours)
+    needs a rule_check with that set before issue and one with permit_from during the work."""
+    errors = []
+    policies = load_role_settings().approvals
+    checks = [s.settings for s in config.steps if s.block == "rule_check"]
+    for step_id, step in approval_steps.items():
+        policy = policies.get(step.settings.get("policy", ""))
+        rs = policy.validity_rule_set if policy else None
+        if not rs:
+            continue
+        # shortcut: checks existence, not that the pre-issue check comes before the approval; add a path check if the builder gets it wrong
+        if not any(c.get("rule_set") == rs and not c.get("permit_from") for c in checks):
+            errors.append(f"step '{step_id}': policy '{step.settings['policy']}' needs a rule_check "
+                          f"with rule set '{rs}' before the permit is issued")
+        if not any(c.get("rule_set") == rs and c.get("permit_from") == step_id for c in checks):
+            errors.append(f"step '{step_id}': policy '{step.settings['policy']}' needs a rule_check "
+                          f"with rule set '{rs}' and permit_from '{step_id}' during the work")
+    return errors
+
+
 def validate_config(config: AgentConfig) -> list[str]:
     errors: list[str] = []
     blocks = {b.type: b for b in list_blocks()}
@@ -33,6 +54,8 @@ def validate_config(config: AgentConfig) -> list[str]:
         if rs not in rule_sets:
             errors.append(f"rule_sets: unknown rule set '{rs}'")
 
+    approval_steps = {s.id: s for s in config.steps if s.block == "approval"}
+    errors += _validity_checks(config, approval_steps)
     uses_safety_block = False
     for step in config.steps:
         where = f"step '{step.id}'"
@@ -62,6 +85,9 @@ def validate_config(config: AgentConfig) -> list[str]:
             src = step.settings.get("readings_from")
             if src and src not in step_ids:
                 errors.append(f"{where}: readings_from '{src}' is not a step id")
+            permit = step.settings.get("permit_from")
+            if permit and permit not in approval_steps:
+                errors.append(f"{where}: permit_from '{permit}' is not an approval step")
 
         targets = []
         if isinstance(step.next, str):

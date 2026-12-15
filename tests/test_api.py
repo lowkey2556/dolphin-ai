@@ -54,7 +54,7 @@ def test_run_roles_and_audit(client):
         return r.json()
 
     send({"values": {"space_name": "No. 2 DB", "reason": "survey", "entrants": "A", "attendant": "B",
-                     "space_type": "deck"}})
+                     "space_type": "deck", "permit_valid_hours": 4}})
     send({"ticked": ["risk_assessed", "isolated", "ventilated", "vent_stopped", "rescue_ready", "comms"]})
     v = send({"values": {"O2": 20.9, "CO2": 0.1, "LFL": 0, "H2S": 3, "CO": 0, "detector_id": "GAS-001",
                          "calibration_valid_until": "2099-01-01"}})

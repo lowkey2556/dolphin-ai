@@ -7,7 +7,7 @@ name: Enclosed space entry (M1 hand-written)
 purpose: "Guide crew through enclosed space entry and check gas readings before the permit"
 roles_allowed: [crew, officer, chief_officer, chief_engineer, master]
 knowledge_tags: [enclosed_space, permit, gas_testing, rescue]
-rule_sets: [ese_atmosphere_v1]
+rule_sets: [ese_atmosphere_v1, ese_permit_v1]
 risk_tier: safety_critical
 status: draft     # safety-critical: officer approval needed before crew can use it
 steps:
@@ -21,6 +21,7 @@ steps:
         - {name: reason, label: Reason for entry, type: text}
         - {name: entrants, label: Names of entrants, type: text}
         - {name: attendant, label: Attendant, type: text}
+        - {name: permit_valid_hours, label: Permit validity asked for (hours), type: number, unit: hours}
     next: preconditions
 
   - id: preconditions
@@ -61,6 +62,11 @@ steps:
   - id: atmosphere_check
     block: rule_check
     settings: {rule_set: ese_atmosphere_v1, readings_from: gas_readings}
+    next: {pass: permit_validity, fail: escalate_officer}
+
+  - id: permit_validity            # never more than the rule set's maximum (8 hours)
+    block: rule_check
+    settings: {rule_set: ese_permit_v1, readings_from: space_details}
     next: {pass: permit_approval, fail: escalate_officer}
 
   - id: escalate_officer
@@ -69,7 +75,7 @@ steps:
       to_roles: [officer]
       message: "NO-GO: preconditions not met or gas test failed. Do not enter. Ventilate, then retest."
       severity: urgent
-      include_steps: [space_details, atmosphere_check]
+      include_steps: [space_details, atmosphere_check, permit_validity]
     # TODO-VERIFY: officer response time is a company decision; 15 is a placeholder.
     wait: {for_event: escalation_ack, timeout_min: 15, on_timeout: escalate_officer}
     next: gas_readings            # loop: gas re-test after ventilation
@@ -80,7 +86,7 @@ steps:
       policy: entry_permit_prepare
       space_type_from: space_details
       subject: Enclosed space entry permit (prepare)
-      show_steps: [space_details, preconditions, gas_readings, atmosphere_check]
+      show_steps: [space_details, preconditions, gas_readings, atmosphere_check, permit_validity]
     wait: {for_event: approval}
     next: {pass: permit_authorise, fail: escalate_officer}
 
@@ -97,7 +103,8 @@ steps:
     block: template
     settings:
       template_id: ese_entry_permit
-      fields_from: [space_details, preconditions, gas_readings, atmosphere_check, permit_approval, permit_authorise]
+      fields_from: [space_details, preconditions, gas_readings, atmosphere_check, permit_validity,
+                    permit_approval, permit_authorise]
     next: work_status
 
   - id: work_status
@@ -106,7 +113,22 @@ steps:
       title: Entry in progress
       items:
         - {id: finished, text: Work finished and everyone is out of the space}
-    next: {pass: close_record, fail: retest_due}
+    next: {pass: close_record, fail: permit_in_date}
+
+  - id: permit_in_date             # the issued permit has not expired
+    block: rule_check
+    settings: {rule_set: ese_permit_v1, readings_from: space_details, permit_from: permit_authorise}
+    next: {pass: retest_due, fail: permit_expired}
+
+  - id: permit_expired
+    block: escalate
+    settings:
+      to_roles: [officer, crew]
+      message: "PERMIT EXPIRED: everyone leaves the space now. A new permit is needed before re-entry."
+      severity: emergency
+      include_steps: [permit_in_date]
+    wait: {for_event: escalation_ack, timeout_min: 5, on_timeout: permit_expired}
+    next: close_record
 
   - id: retest_due
     block: escalate
@@ -151,5 +173,6 @@ steps:
     block: template
     settings:
       template_id: gas_test_record
-      fields_from: [space_details, gas_readings, atmosphere_check, retest_readings, retest_check, evacuate]
+      fields_from: [space_details, gas_readings, atmosphere_check, retest_readings, retest_check, evacuate,
+                    permit_in_date, permit_expired]
     next: null
