@@ -1,0 +1,37 @@
+"""POST /builds: role-checked, and every build is written to the audit log (no DB needed)."""
+
+from fastapi.testclient import TestClient
+
+import api.main as main
+from api.deps import current_user
+from contracts.models import BuildResult, Question
+from records.auth import User
+
+
+def client_as(monkeypatch, roles):
+    audit = []
+    monkeypatch.setattr(main, "write_audit", audit.append)
+    monkeypatch.setattr(main, "build_agent", lambda request, answers: BuildResult(
+        config=None, questions=[Question(id="space_types", text="Deck or engine?")], errors=[]))
+    main.app.dependency_overrides[current_user] = lambda: User(id=7, username="u", roles=roles)
+    return TestClient(main.app), audit
+
+
+def test_build_is_audited(monkeypatch):
+    client, audit = client_as(monkeypatch, ["builder"])
+    try:
+        r = client.post("/builds", json={"request": "enclosed space entry agent"})
+    finally:
+        main.app.dependency_overrides.clear()
+    assert r.status_code == 200 and r.json()["questions"][0]["id"] == "space_types"
+    assert len(audit) == 1 and audit[0].action == "build" and audit[0].user_id == "7"
+    assert audit[0].payload["request"] == "enclosed space entry agent"
+
+
+def test_crew_cannot_build(monkeypatch):
+    client, audit = client_as(monkeypatch, ["crew"])
+    try:
+        assert client.post("/builds", json={"request": "x"}).status_code == 403
+    finally:
+        main.app.dependency_overrides.clear()
+    assert audit == []
