@@ -23,7 +23,7 @@ docs = ["markdown>=3.6"]
 ml = ["sentence-transformers>=3.0"]
 
 [tool.setuptools]
-packages = ["contracts", "blocks", "rules", "records", "knowledge", "api", "stubs", "fakeruntime"]
+packages = ["contracts", "builder", "blocks", "rules", "records", "knowledge", "api", "stubs", "fakeruntime"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
