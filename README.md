@@ -31,7 +31,7 @@ docker compose exec api python -m knowledge.evaluate
 docker compose exec api python -m pytest
 ```
 
-API: `POST /auth/login`, `GET /search`, `POST /runs`, `POST /runs/{id}/events`, `GET /audit`, `GET /blocks`, `GET /rule-sets`. Docs at http://localhost:8000/docs.
+API: `POST /auth/login`, `GET /search`, `POST /runs`, `POST /runs/{id}/events`, `GET /audit`, `GET /blocks`, `GET /rule-sets`, `POST /builds`. Docs at http://localhost:8000/docs.
 
 ## Local tests
 
@@ -43,3 +43,7 @@ python -m venv .venv
 ```
 
 With the compose database running, set `DATABASE_URL=postgresql://dolphin:dolphin_dev_only@localhost:5432/dolphin` to include the DB tests. Set `RUN_SEARCH_EVAL=1` to run the real-model search eval.
+
+## Builder (local model)
+
+The builder drafts agents with a local model through Ollama; no paid API. Install Ollama, run `ollama pull qwen2.5:7b`, and set `DOLPHIN_OLLAMA_URL` / `DOLPHIN_OLLAMA_MODEL` if it isn't on `http://localhost:11434`. All rule sets are drafts for now, so set `DOLPHIN_ALLOW_DRAFT_RULE_SETS=1` for demos; without it the builder refuses agents that use a draft rule set. `RUN_BUILDER_ACCEPTANCE=1` runs the M2 acceptance requests 5 times each on the real model (slow on CPU).
