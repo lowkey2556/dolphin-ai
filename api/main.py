@@ -127,7 +127,7 @@ def start_run(body: StartRun, user: User = Depends(current_user)) -> dict:
         raise HTTPException(422, {"errors": errors})
     if not set(user.roles) & set(config.roles_allowed):
         raise HTTPException(403, f"agent is for roles {config.roles_allowed}")
-    if config.status != "published" and not set(user.roles) & set(PREVIEW_ROLES):
+    if config.status != "published" and not _previews(user):
         raise HTTPException(403, f"agent is {config.status}; crew can only run published agents")
     return runtime.start(config, user_id=str(user.id), user_roles=user.roles).view()
 
@@ -158,6 +158,9 @@ def send_event(run_id: str, event: dict, user: User = Depends(current_user)) -> 
         allowed = set(step.settings.get("to_roles", [])) | set(SUPERVISORS)
         if not owner and not set(user.roles) & allowed:
             raise HTTPException(403, "not allowed to answer this wait")
+        # shortcut: no automatic timers yet, so only supervisors may report a timeout; drop when timers exist
+        if event.get("timeout") and not set(user.roles) & set(SUPERVISORS):
+            raise HTTPException(403, "only an officer can report a timeout")
     elif step.block != "approval" and not owner:
         raise HTTPException(403, "only the person running the agent can enter this step")
     # "by" always comes from the token; a client-supplied "by" is overwritten.
@@ -215,6 +218,10 @@ def _audit_agent(action: str, user: User, config: AgentConfig, version: int, **e
                            at=datetime.now(timezone.utc)))
 
 
+def _previews(user: User) -> bool:
+    return bool(set(user.roles) & set(PREVIEW_ROLES))
+
+
 def _saved(agent_id: str) -> dict:
     row = get_agent(agent_id)
     if row is None:
@@ -236,12 +243,16 @@ def save_agent(config: AgentConfig, user: User = Depends(require_roles(*PREVIEW_
 
 @app.get("/agents")
 def agents(user: User = Depends(current_user)) -> list[dict]:
-    return list_agents()
+    rows = list_agents()
+    return rows if _previews(user) else [r for r in rows if r["status"] == "published"]
 
 
 @app.get("/agents/{agent_id}")
 def agent(agent_id: str, user: User = Depends(current_user)) -> dict:
-    return _saved(agent_id)
+    row = _saved(agent_id)
+    if row["config"].status != "published" and not _previews(user):
+        raise HTTPException(404, f"no saved agent '{agent_id}'")   # crew only see published agents
+    return row
 
 
 @app.put("/agents/{agent_id}")

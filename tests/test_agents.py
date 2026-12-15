@@ -4,7 +4,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 import api.main as main
+from blocks.library import SearchDocs
 from builder.build import assemble
+from contracts.models import Citation, SearchResult
 from records.auth import create_user
 from tests.test_builder import ESE_DRAFT, TRAINING_DRAFT, TRAINING_REQUEST
 
@@ -114,3 +116,37 @@ def test_ids_are_unique(client):
     renamed = ese() | {"id": "something_else"}
     aid = ese()["id"]
     assert client.put(f"/agents/{aid}?version=1", json=renamed, headers=b).status_code == 422
+
+
+def test_crew_only_see_published_agents(client):
+    b, crew = token(client, "builder1"), token(client, "crew1")
+    aid = client.post("/agents", json=ese(), headers=b).json()["id"]
+    assert aid not in [a["id"] for a in client.get("/agents", headers=crew).json()]
+    assert client.get(f"/agents/{aid}", headers=crew).status_code == 404
+    assert aid in [a["id"] for a in client.get("/agents", headers=b).json()]
+    client.post(f"/agents/{aid}/approve", json={"version": 1, "approve": True}, headers=token(client, "master1"))
+    assert aid in [a["id"] for a in client.get("/agents", headers=crew).json()]
+    assert client.get(f"/agents/{aid}", headers=crew).status_code == 200
+
+
+def test_only_officers_report_a_timeout(client, monkeypatch):
+    fake = SearchDocs(search_fn=lambda q, t, k: [SearchResult(
+        text="t", score=1, citation=Citation(doc_id="SMS-ESE-03", section="3.2", page=1, quote="q"))])
+    monkeypatch.setitem(main.runtime.blocks, "search_docs", fake)
+    crew, off = token(client, "crew1"), token(client, "off1")
+    aid = client.post("/agents", json=ese(), headers=token(client, "builder1")).json()["id"]
+    client.post(f"/agents/{aid}/approve", json={"version": 1, "approve": True}, headers=token(client, "master1"))
+    rid = client.post("/runs", json={"config_id": aid}, headers=crew).json()["run_id"]
+    events = f"/runs/{rid}/events"
+    client.post(events, json={"values": {"space_name": "No. 2 DB", "reason": "survey", "entrants": "A",
+                                         "attendant": "B", "space_type": "deck", "permit_valid_hours": 4}},
+                headers=crew)
+    client.post(events, json={"ticked": ["risk_assessed", "isolated", "ventilated", "vent_stopped",
+                                         "rescue_ready", "comms"]}, headers=crew)
+    v = client.post(events, json={"values": {"O2": 20.9, "CO2": 0.1, "LFL": 0, "H2S": 3, "CO": 0,
+                                             "detector_id": "GAS-001", "calibration_valid_until": "2099-01-01"}},
+                    headers=crew).json()
+    assert v["status"] == "waiting_event"                     # H2S too high: escalated to an officer
+    r = client.post(events, json={"timeout": True}, headers=crew)
+    assert r.status_code == 403 and "officer" in r.text
+    assert client.post(events, json={"timeout": True}, headers=off).status_code == 200
