@@ -15,8 +15,9 @@ from pydantic import BaseModel
 
 from api.deps import current_user, require_roles
 from blocks.registry import list_blocks
+from builder.build import build_agent
 from blocks.validate import validate_config
-from contracts.models import AgentConfig, AuditEvent, BlockSpec, RuleSetSpec, SearchResult
+from contracts.models import AgentConfig, AuditEvent, BlockSpec, BuildResult, RuleSetSpec, SearchResult
 from fakeruntime.runner import FakeRuntime
 from records.audit import read_audit, verify_chain, write_audit
 from records.auth import AuthError, User, authenticate, create_token
@@ -161,6 +162,27 @@ def send_event(run_id: str, event: dict, user: User = Depends(current_user)) -> 
         return runtime.send(run_id, event).view()
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
+
+
+# --- builder ---
+
+class BuildRequest(BaseModel):
+    request: str
+    answers: dict[str, str] | None = None
+
+
+@app.post("/builds", response_model=BuildResult)
+def build(body: BuildRequest, user: User = Depends(require_roles(*PREVIEW_ROLES))) -> BuildResult:
+    """Draft an agent from a request. Nothing is saved; every build is audited."""
+    result = build_agent(body.request, body.answers)
+    cfg = result.config
+    write_audit(AuditEvent(
+        action="build", user_id=str(user.id), agent_id=cfg.id if cfg else "(none)", step="build",
+        payload={"request": body.request, "answers": body.answers or {},
+                 "questions": [q.id for q in result.questions], "errors": result.errors,
+                 "risk_tier": cfg.risk_tier if cfg else None},
+        at=datetime.now(timezone.utc)))
+    return result
 
 
 # --- audit ---
