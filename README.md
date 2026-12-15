@@ -11,6 +11,7 @@ See [docs/build-plan.md](docs/build-plan.md) for scope, contracts and milestones
 | `rules/` | Person A | Approved rule-set files, loader, `check_rules()` |
 | `knowledge/` | Person A | PDF parsing, embeddings, FAISS index, hybrid search, eval set, quiz banks |
 | `records/` | Person A | JWT logins and roles, append-only audit log (`write_audit()`) |
+| `builder/` | Person B | `LLMProvider` implementations (Ollama, fake for tests) and `build_agent` |
 | `fakeruntime/` | Person A | Test runtime that runs any config on the real blocks (replaced by Person B's LangGraph runtime) |
 | `api/` | shared | FastAPI app |
 | `db/` | Person A | PostgreSQL schema |
