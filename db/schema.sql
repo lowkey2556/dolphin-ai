@@ -63,3 +63,13 @@ CREATE TABLE IF NOT EXISTS chunks (
 );
 CREATE INDEX IF NOT EXISTS chunks_tsv ON chunks USING gin (tsv);
 CREATE INDEX IF NOT EXISTS chunks_tags ON chunks USING gin (tags);
+
+-- Saved agents (built or edited configs). Status lives inside config.
+-- version goes up on every change, so an approval names the exact version reviewed.
+CREATE TABLE IF NOT EXISTS agents (
+    id         text PRIMARY KEY,
+    config     jsonb NOT NULL,
+    version    int NOT NULL DEFAULT 1,
+    edited_by  text NOT NULL,           -- last editor: may not approve their own change
+    updated_at timestamptz NOT NULL DEFAULT now()
+);

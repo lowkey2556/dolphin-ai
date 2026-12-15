@@ -55,7 +55,8 @@ def test_threshold_text_in_settings_is_rejected():
     assert any("number with a unit" in e for e in validate_config(bad))
 
 
-def test_api_endpoints():
+def test_api_endpoints(monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)   # stub smoke test: no database needed
     client = TestClient(app)
     assert client.get("/health").json()["api"] == "ok"
     assert len(client.get("/blocks").json()) == 8
