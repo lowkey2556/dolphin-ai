@@ -15,6 +15,7 @@ RUN python -c "import tomllib; p = tomllib.load(open('pyproject.toml', 'rb'))['p
     > /tmp/requirements.txt && pip install --no-cache-dir -r /tmp/requirements.txt
 
 COPY contracts contracts
+COPY builder builder
 COPY blocks blocks
 COPY rules rules
 COPY records records
