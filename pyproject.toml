@@ -7,6 +7,7 @@ dependencies = [
     "pydantic>=2.7",
     "pyyaml>=6.0",
     "jsonschema>=4.22",
+    "langgraph>=1.3.3,<2",
     "fastapi>=0.111",
     "uvicorn[standard]>=0.30",
     "psycopg[binary]>=3.2",
@@ -23,7 +24,7 @@ docs = ["markdown>=3.6"]
 ml = ["sentence-transformers>=3.0"]
 
 [tool.setuptools]
-packages = ["contracts", "builder", "blocks", "rules", "records", "knowledge", "api", "stubs", "fakeruntime"]
+packages = ["contracts", "builder", "blocks", "rules", "records", "knowledge", "api", "stubs", "fakeruntime", "runtime"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

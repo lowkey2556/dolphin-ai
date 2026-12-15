@@ -73,3 +73,9 @@ CREATE TABLE IF NOT EXISTS agents (
     edited_by  text NOT NULL,           -- last editor: may not approve their own change
     updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Private snapshot for each run, including its original agent configuration.
+CREATE TABLE IF NOT EXISTS run_checkpoints (
+    run_id text PRIMARY KEY,
+    state jsonb NOT NULL
+);

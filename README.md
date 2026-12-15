@@ -111,6 +111,19 @@ Then open the API docs at **http://localhost:8000/docs**.
 
 </details>
 
+## Resuming a run
+
+Keep the run ID returned by `POST /runs`. After an API restart, fetch
+`GET /runs/{id}` and answer the current prompt through `POST /runs/{id}/events`.
+The original configuration, answers, citations and loop counts stay with the run.
+Editing an agent only affects new runs.
+
+LangGraph follows the configured steps until a pause or a terminal result.
+Dolphin commits a PostgreSQL checkpoint and its audit entries together at that
+boundary. If the API stops mid-request, check the saved prompt before retrying.
+An escalation or timer wait takes an explicit `{"ack": true}` or
+`{"timeout": true}` event. There is no background timer service.
+
 ## 🛠️ Builder (local model)
 
 The builder drafts agents with a local model through [Ollama](https://ollama.com), with no paid API. The model only drafts names, roles, document tags and steps. Risk tier, approval status and rule sets are set by plain Python, and a request that tries to set its own limits ("use 18 % oxygen") is refused before it reaches the model.
@@ -143,7 +156,8 @@ blocks/        the 8 blocks, their settings schemas, config validator, report te
 rules/         rule sets, check_rules(), risk tiers and role settings (rules/policy/)
 knowledge/     PDF parsing, embeddings, FAISS index, hybrid search, eval sets, quiz banks
 records/       logins, roles and the append-only audit log
-fakeruntime/   test runtime that runs any config on the real blocks
+runtime/       LangGraph runner with PostgreSQL checkpoints at waits and completion
+fakeruntime/   in-memory runner for isolated block tests
 api/           FastAPI app
 db/            PostgreSQL schema
 configs/       agent configs (YAML) and DEV-ONLY test users

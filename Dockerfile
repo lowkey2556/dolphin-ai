@@ -22,6 +22,7 @@ COPY records records
 COPY knowledge knowledge
 COPY api api
 COPY stubs stubs
+COPY runtime runtime
 COPY fakeruntime fakeruntime
 COPY db db
 COPY configs configs
