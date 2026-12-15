@@ -1,6 +1,7 @@
 """The hand-written ESE config end to end on the real blocks, via the fake runtime."""
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
+import shutil
 from pathlib import Path
 
 import pytest
@@ -34,6 +35,7 @@ def fixture_rules(tmp_path):
         if r["input"] in ("H2S", "CO"):
             r["oel"] = {"value": 10, "basis": "TEST", "source": "TEST FIXTURE ONLY"}
     (tmp_path / "ese_atmosphere_v1.yaml").write_text(yaml.safe_dump(data), encoding="utf-8")
+    shutil.copy(ROOT / "rules" / "ese_permit_v1.yaml", tmp_path)
     return tmp_path
 
 
@@ -53,7 +55,8 @@ def test_full_entry_with_gas_retest_loop_escalation_and_approval(fixture_rules):
     run = rt.start(CONFIG, user_id="1", user_roles=["officer"])
     assert run.status == "waiting_input" and run.current == "space_details"
     rt.send(run.run_id, {"values": {"space_name": "No. 2 DB tank", "reason": "Inspection",
-                                    "entrants": "A, B", "attendant": "C", "space_type": "deck"}})
+                                    "entrants": "A, B", "attendant": "C", "space_type": "deck",
+                                    "permit_valid_hours": 4}})
     rt.send(run.run_id, {"ticked": ALL_PRECONDITIONS})
     assert run.outputs["how_to_test"]["results"][0]["citation"]["section"] == "3.2"
     assert run.current == "gas_readings"
@@ -80,7 +83,10 @@ def test_full_entry_with_gas_retest_loop_escalation_and_approval(fixture_rules):
     assert "Enclosed space entry permit record" in run.outputs["permit_record"]["document"]
     assert run.current == "work_status"
 
-    rt.send(run.run_id, {"ticked": []})                              # still working -> retest timer
+    assert run.outputs["permit_validity"]["go"] is True
+
+    rt.send(run.run_id, {"ticked": []})                              # still working, permit in date -> retest timer
+    assert run.outputs["permit_in_date"]["go"] is True
     assert run.current == "retest_due" and run.prompt["for_event"] == "timer"
     rt.send(run.run_id, {"timeout": True})
     assert run.current == "retest_readings"
@@ -101,7 +107,7 @@ def test_real_rule_set_uses_eh40_limits():
     rt, _ = runtime()
     run = rt.start(CONFIG, user_id="1", user_roles=["officer"])
     rt.send(run.run_id, {"values": {"space_name": "x", "reason": "y", "entrants": "a", "attendant": "b",
-                                    "space_type": "engine"}})
+                                    "space_type": "engine", "permit_valid_hours": 4}})
     rt.send(run.run_id, {"ticked": ALL_PRECONDITIONS})
     rt.send(run.run_id, {"values": {**GOOD, "CO": 10}})          # CO entry limit is below 10 ppm
     assert run.current == "escalate_officer"
@@ -112,7 +118,7 @@ def test_failed_precondition_escalates():
     rt, _ = runtime()
     run = rt.start(CONFIG, user_id="1", user_roles=["crew"])
     rt.send(run.run_id, {"values": {"space_name": "x", "reason": "y", "entrants": "a", "attendant": "b",
-                                    "space_type": "engine"}})
+                                    "space_type": "engine", "permit_valid_hours": 4}})
     rt.send(run.run_id, {"ticked": ["risk_assessed"]})
     assert run.current == "escalate_officer"
 
@@ -121,7 +127,7 @@ def test_loop_cap_stops_endless_reescalation():
     rt, _ = runtime()
     run = rt.start(CONFIG, user_id="1", user_roles=["crew"])
     rt.send(run.run_id, {"values": {"space_name": "x", "reason": "y", "entrants": "a", "attendant": "b",
-                                    "space_type": "engine"}})
+                                    "space_type": "engine", "permit_valid_hours": 4}})
     rt.send(run.run_id, {"ticked": []})
     for _ in range(MAX_PASSES_PER_STEP):
         rt.send(run.run_id, {"timeout": True})
@@ -136,3 +142,34 @@ def test_sending_to_finished_run_is_refused(fixture_rules):
     assert run.status == "finished"
     with pytest.raises(ValueError):
         rt.send(run.run_id, {"ack": True})
+
+
+def _to_entry(rt, run, hours):
+    rt.send(run.run_id, {"values": {"space_name": "x", "reason": "y", "entrants": "a", "attendant": "b",
+                                    "space_type": "deck", "permit_valid_hours": hours}})
+    rt.send(run.run_id, {"ticked": ALL_PRECONDITIONS})
+    rt.send(run.run_id, {"values": GOOD})
+
+
+def test_permit_longer_than_8_hours_is_never_sent_for_approval(fixture_rules):
+    rt, _ = runtime(fixture_rules)
+    run = rt.start(CONFIG, user_id="1", user_roles=["officer"])
+    _to_entry(rt, run, 12)
+    assert run.current == "escalate_officer"
+    assert "must be at most 8 hours" in run.outputs["permit_validity"]["results"][1]["message"]
+    assert "permit_approval" not in run.outputs
+
+
+def test_expired_permit_orders_everyone_out(fixture_rules):
+    rt, _ = runtime(fixture_rules)
+    run = rt.start(CONFIG, user_id="1", user_roles=["officer"])
+    _to_entry(rt, run, 2)
+    rt.send(run.run_id, {"decision": "approve", "by": CHIEF_OFFICER})
+    rt.send(run.run_id, {"decision": "approve", "by": OFFICER})
+    assert run.current == "work_status"
+    # the master authorised it 3 hours ago; a 2-hour permit has expired
+    run.outputs["permit_authorise"]["at"] = (datetime.now(timezone.utc) - timedelta(hours=3)).isoformat()
+    rt.send(run.run_id, {"ticked": []})
+    assert run.current == "permit_expired" and run.outputs["permit_in_date"]["go"] is False
+    rt.send(run.run_id, {"ack": True, "by": OFFICER})
+    assert run.status == "finished"

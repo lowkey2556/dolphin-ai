@@ -22,6 +22,8 @@ class ApprovalPolicy(BaseModel):
     description: str
     roles: list[str] | None = None                       # the same roles whatever the space
     by_space_type: dict[str, list[str]] | None = None    # e.g. deck -> chief_officer
+    validity_rule_set: str | None = None   # what this approves expires: the config must check
+                                           # this rule set before issue and again during the work
 
     @model_validator(mode="after")
     def _one_way(self) -> "ApprovalPolicy":

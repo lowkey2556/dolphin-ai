@@ -22,7 +22,7 @@ def test_stub_run_finishes_with_retest_loop():
     steps = [t["step"] for t in run.trace]
     assert steps.count("gas_readings") == 2        # failed once, retested
     assert steps.count("escalate_officer") == 1
-    assert steps[-1] == "permit_record"
+    assert steps[-2:] == ["permit_record", "permit_in_date"]
 
 
 def test_loop_cap_stops_a_bad_config():
