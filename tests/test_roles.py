@@ -52,7 +52,30 @@ def _cfg(approval_settings: dict) -> AgentConfig:
 
 
 def test_validate_config_checks_approval_settings():
-    assert validate_config(_cfg({"policy": "entry_permit_authorise", "subject": "s"})) == []
+    assert validate_config(_cfg({"policy": "agent_publish", "subject": "s"})) == []
     assert any("space_type_from" in e for e in validate_config(_cfg({"policy": "entry_permit_prepare", "subject": "s"})))
     assert any("policy" in e for e in validate_config(_cfg({"policy": "nonsense", "subject": "s"})))
     assert any("approver_roles" in e for e in validate_config(_cfg({"approver_roles": ["master"], "subject": "s"})))
+
+
+def test_entry_permit_must_check_its_validity_before_issue_and_during_entry():
+    errors = validate_config(_cfg({"policy": "entry_permit_authorise", "subject": "s"}))
+    assert any("before the permit is issued" in e for e in errors)
+    assert any("permit_from 'ok' during the work" in e for e in errors)
+
+
+def test_validity_rule_sets_named_by_policies_exist():
+    from rules.registry import load_rule_sets
+    named = {p.validity_rule_set for p in load_role_settings().approvals.values()} - {None}
+    assert named == {"ese_permit_v1"} and named <= set(load_rule_sets())
+
+
+def test_permit_from_must_name_an_approval_step():
+    import yaml
+    from pathlib import Path
+    data = yaml.safe_load((Path(__file__).parents[1] / "configs" / "ese_entry_m1.yaml").read_text(encoding="utf-8"))
+    step = next(s for s in data["steps"] if s["id"] == "permit_in_date")
+    step["settings"]["permit_from"] = "space_details"
+    errors = validate_config(AgentConfig.model_validate(data))
+    assert any("'space_details' is not an approval step" in e for e in errors)
+    assert any("permit_from 'permit_authorise' during the work" in e for e in errors)

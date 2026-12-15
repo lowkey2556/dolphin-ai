@@ -67,6 +67,12 @@ def _check_one(rs: RuleSetFile, rule: Rule, readings: dict) -> RuleCheckResult:
         limit = _dec(rule.value)
         ok = value >= limit
         return result(ok, f"{rule.input} {raw} {unit}: {'OK' if ok else 'FAIL'}, must be at least {rule.value:g} {unit}.")
+    if rule.check == "at_most":
+        ok = value <= _dec(rule.value)
+        return result(ok, f"{rule.input} {raw} {unit}: {'OK' if ok else 'FAIL'}, must be at most {rule.value:g} {unit}.")
+    if rule.check == "greater_than":
+        ok = value > _dec(rule.value)
+        return result(ok, f"{rule.input} {raw} {unit}: {'OK' if ok else 'FAIL'}, must be more than {rule.value:g} {unit}.")
     # less_than_fraction_of_oel
     if rule.oel is None or rule.oel.value is None:
         return result("not_configured", f"NOT CONFIGURED: no approved exposure limit for {rule.input} yet. "
