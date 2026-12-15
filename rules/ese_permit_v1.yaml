@@ -1,0 +1,47 @@
+# Enclosed space entry permit: validity period (DRAFT, NOT APPROVED)
+#
+# MSC.581(110) annex para 5.2 and appendix 2 note 1 (as cited in the sample
+# permit form SMS-ESE-02 section 1.2): the permit states its validity period,
+# based on the risk assessment, and it is never valid for more than 8 hours.
+# TODO-VERIFY: re-check the clause numbers against the IMO PDF before approval.
+#
+# The rule_check block works out both inputs; a typed-in value is ignored:
+#   PERMIT_HOURS       the validity asked for (field "permit_valid_hours")
+#   PERMIT_HOURS_LEFT  hours left since the permit was authorised (setting
+#                      "permit_from"); before it is issued, equal to PERMIT_HOURS
+# Agent configs reference this file by id and never copy a number from it.
+
+id: ese_permit_v1
+version: "0.1.0-draft"
+status: draft
+approved_by: null             # TODO: same approver as ese_atmosphere_v1
+description: >
+  Entry permit validity. The validity asked for must be more than 0 and at most
+  the maximum, and an issued permit must not have expired. Check before the
+  permit is issued and again during entry. A missing value fails.
+source_document: "IMO resolution MSC.581(110), annex"
+inputs: [PERMIT_HOURS, PERMIT_HOURS_LEFT]
+missing_reading: fail
+
+rules:
+  - id: permit_validity_given
+    input: PERMIT_HOURS
+    unit: hours
+    check: greater_than
+    value: 0
+    source: "MSC.581(110) annex para 5.2; appendix 2 note 1 (the permit states its validity period)"
+
+  - id: permit_validity_within_max
+    input: PERMIT_HOURS
+    unit: hours
+    check: at_most
+    value: 8
+    source: "MSC.581(110) annex para 5.2; appendix 2 note 1 (a permit is never valid for more than 8 hours)"
+
+  - id: permit_not_expired
+    input: PERMIT_HOURS_LEFT
+    unit: hours
+    check: greater_than
+    value: 0
+    allow_negative: true        # negative = expired, so FAIL (not "invalid")
+    source: "MSC.581(110) annex para 5.2; appendix 2 note 1 (entry is not allowed once the permit has expired)"

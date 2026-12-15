@@ -8,7 +8,8 @@ before it can finish. No block calls an LLM, so all of them work offline
 
 import hashlib
 import random
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from string import Template
 from typing import Any, Callable
@@ -111,7 +112,7 @@ class RuleCheck:
         if readings is None:
             return BlockOutcome(outcome="fail", message=f"No readings from step '{src}'. Entry not allowed.",
                                 output={"rule_set": settings["rule_set"], "results": []})
-        readings = _with_calibration_days(readings)
+        readings = _with_permit_hours(_with_calibration_days(readings), settings, state)
         kwargs = {"rules_dir": self._rules_dir} if self._rules_dir else {}
         try:
             results = check_rules(settings["rule_set"], readings, **kwargs)
@@ -120,10 +121,12 @@ class RuleCheck:
                                 output={"rule_set": settings["rule_set"], "results": []})
         ok = all_passed(results)
         failed = [r.message for r in results if not r.passed]
+        output = {"rule_set": settings["rule_set"], "results": [r.model_dump() for r in results], "go": ok}
+        if "PERMIT_VALID_UNTIL" in readings:
+            output["permit_valid_until"] = readings["PERMIT_VALID_UNTIL"]
         return BlockOutcome(
             outcome="pass" if ok else "fail",
-            output={"rule_set": settings["rule_set"], "results": [r.model_dump() for r in results],
-                    "go": ok},
+            output=output,
             message="GO: all readings within the approved limits." if ok
             else "NO-GO: " + " ".join(failed))
 
@@ -137,13 +140,50 @@ def _with_calibration_days(readings: dict) -> dict:
     check_rules takes numbers only, so the date becomes a number here. No date, or an
     unreadable one, leaves CAL_DAYS_LEFT out, which check_rules reports as MISSING.
     """
-    out = {k: v for k, v in readings.items() if k != "CAL_DAYS_LEFT"}   # never trust a typed-in count
+    out = {k: v for k, v in readings.items() if k not in DERIVED}   # never trust typed-in values
     try:
         until = date.fromisoformat(str(readings[CALIBRATION_DATE_FIELD]))
     except (KeyError, ValueError):
         return out
     # shortcut: "today" is the UTC date, so near midnight a ship ahead of UTC is a day early; use ship time once runs carry it
     out["CAL_DAYS_LEFT"] = (until - datetime.now(timezone.utc).date()).days
+    return out
+
+
+PERMIT_HOURS_FIELD = "permit_valid_hours"
+DERIVED = ("CAL_DAYS_LEFT", "PERMIT_HOURS", "PERMIT_HOURS_LEFT", "PERMIT_VALID_UNTIL")
+
+
+def _with_permit_hours(readings: dict, settings: dict, state: RunState) -> dict:
+    """Add PERMIT_HOURS (validity asked for) and PERMIT_HOURS_LEFT for the permit rule set.
+
+    With "permit_from", hours left count down from when that approval step approved
+    the permit; if it hasn't approved, PERMIT_HOURS_LEFT is left out (MISSING, so fail).
+    Without it the permit isn't issued yet, so hours left equals the hours asked for.
+    """
+    out = dict(readings)   # typed-in derived values were already dropped by _with_calibration_days
+    try:
+        hours = Decimal(str(readings[PERMIT_HOURS_FIELD]))
+    except (KeyError, InvalidOperation, ValueError):
+        return out
+    if not hours.is_finite():
+        return out
+    out["PERMIT_HOURS"] = readings[PERMIT_HOURS_FIELD]
+    src = settings.get("permit_from")
+    if not src:
+        out["PERMIT_HOURS_LEFT"] = readings[PERMIT_HOURS_FIELD]
+        return out
+    issued = state.outputs.get(src) or {}
+    if issued.get("approved") is not True or not issued.get("at"):
+        return out
+    try:
+        issued_at = datetime.fromisoformat(issued["at"])
+    except (TypeError, ValueError):
+        return out
+    valid_until = issued_at + timedelta(hours=float(hours))
+    left = (valid_until - datetime.now(timezone.utc)).total_seconds() / 3600
+    out["PERMIT_HOURS_LEFT"] = round(left, 4)
+    out["PERMIT_VALID_UNTIL"] = valid_until.isoformat()
     return out
 
 
