@@ -94,7 +94,10 @@ RULE_CHECK = BlockSpec(
         "per rule, with the source of each limit. Never put limit numbers here: "
         "the limits come only from the approved rule-set file. A missing reading "
         "fails. A gas detector whose calibration_valid_until date has passed, or "
-        "is missing, fails too. Use 'next' with pass and fail branches after this step."
+        "is missing, fails too. For the entry permit rule set, collect permit_valid_hours "
+        "in the readings step; to check during entry that the issued permit has not "
+        "expired, set permit_from to the approval step that authorised it. Use 'next' "
+        "with pass and fail branches after this step."
     ),
     settings_schema={
         "$schema": SCHEMA,
@@ -104,6 +107,8 @@ RULE_CHECK = BlockSpec(
         "properties": {
             "rule_set": RULE_SET_ID,
             "readings_from": {**STEP_ID, "description": "Id of the ask_inputs step that collected the readings."},
+            "permit_from": {**STEP_ID, "description": "Id of the approval step that issued the permit; "
+                            "hours left on the permit count from its approval."},
         },
     },
     safety_critical=True,

@@ -6,7 +6,7 @@ name: Stub enclosed space entry
 purpose: "M0 smoke test: guide crew through enclosed space entry and check gas readings"
 roles_allowed: [officer, crew]
 knowledge_tags: [enclosed_space]
-rule_sets: [ese_atmosphere_v1]
+rule_sets: [ese_atmosphere_v1, ese_permit_v1]
 risk_tier: safety_critical
 status: draft
 steps:
@@ -16,6 +16,7 @@ steps:
       fields:
         - {name: space_name, label: Space to enter, type: text}
         - {name: reason, label: Reason for entry, type: text}
+        - {name: permit_valid_hours, label: Permit validity (hours), type: number, unit: hours}
     next: preconditions
 
   - id: preconditions
@@ -49,7 +50,7 @@ steps:
   - id: atmosphere_check
     block: rule_check
     settings: {rule_set: ese_atmosphere_v1, readings_from: gas_readings}
-    next: {pass: permit_approval, fail: escalate_officer}
+    next: {pass: permit_validity, fail: escalate_officer}
 
   - id: escalate_officer
     block: escalate
@@ -59,6 +60,11 @@ steps:
       severity: urgent
     wait: {for_event: escalation_ack, timeout_min: 15, on_timeout: escalate_officer}
     next: gas_readings          # loop back: retest after ventilation
+
+  - id: permit_validity
+    block: rule_check
+    settings: {rule_set: ese_permit_v1, readings_from: space_details}
+    next: {pass: permit_approval, fail: escalate_officer}
 
   - id: permit_approval
     block: approval
@@ -74,4 +80,9 @@ steps:
     settings:
       template_id: ese_entry_permit
       fields_from: [space_details, gas_readings, atmosphere_check, permit_approval]
+    next: permit_in_date
+
+  - id: permit_in_date
+    block: rule_check
+    settings: {rule_set: ese_permit_v1, readings_from: space_details, permit_from: permit_approval}
     next: null

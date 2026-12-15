@@ -24,6 +24,7 @@ approvals:
   entry_permit_authorise:
     description: Authorises the entry permit.
     roles: [master]
+    validity_rule_set: ese_permit_v1   # permit never valid for more than 8 hours (MSC.581(110) para 5.2)
 
   agent_publish:
     description: Approves a safety-critical agent before anyone can use it.
