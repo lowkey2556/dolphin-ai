@@ -30,18 +30,23 @@ def _hash(prev_hash: str, body: str) -> str:
 
 
 def write_audit(event: AuditEvent) -> None:
+    with connect() as conn:
+        append_audit(conn, event)
+
+
+def append_audit(conn, event: AuditEvent) -> None:
+    """Append inside the caller's transaction, alongside the run checkpoint."""
     body = _canonical(event)
-    with connect() as conn, conn.transaction():
-        conn.execute("SELECT pg_advisory_xact_lock(%s)", (_LOCK_KEY,))
-        row = conn.execute("SELECT hash FROM audit_log ORDER BY id DESC LIMIT 1").fetchone()
-        prev = row["hash"] if row else GENESIS
-        data = json.loads(body)
-        conn.execute(
-            "INSERT INTO audit_log (action, run_id, user_id, agent_id, step, payload, at, prev_hash, hash)"
-            " VALUES (%s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s)",
-            (event.action, event.run_id, event.user_id, event.agent_id, event.step,
-             json.dumps(data["payload"]), data["at"], prev, _hash(prev, body)),
-        )
+    conn.execute("SELECT pg_advisory_xact_lock(%s)", (_LOCK_KEY,))
+    row = conn.execute("SELECT hash FROM audit_log ORDER BY id DESC LIMIT 1").fetchone()
+    prev = row["hash"] if row else GENESIS
+    data = json.loads(body)
+    conn.execute(
+        "INSERT INTO audit_log (action, run_id, user_id, agent_id, step, payload, at, prev_hash, hash)"
+        " VALUES (%s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s)",
+        (event.action, event.run_id, event.user_id, event.agent_id, event.step,
+         json.dumps(data["payload"]), data["at"], prev, _hash(prev, body)),
+    )
 
 
 def read_audit(run_id: str | None = None, action: str | None = None) -> list[dict]:

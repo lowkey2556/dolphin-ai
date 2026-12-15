@@ -1,8 +1,4 @@
-"""FastAPI app: Person A's endpoints. Person B adds builder, runtime and app routes.
-
-The /runs endpoints use the fake runtime (in memory) until Person B's
-LangGraph runtime replaces it.
-"""
+"""Dolphin builder and run API."""
 
 import os
 from contextlib import asynccontextmanager
@@ -18,7 +14,7 @@ from blocks.registry import list_blocks
 from builder.build import _allow_drafts, build_agent, stated_limits
 from blocks.validate import validate_config
 from contracts.models import AgentConfig, AuditEvent, BlockSpec, BuildResult, RuleSetSpec, SearchResult
-from fakeruntime.runner import FakeRuntime
+from runtime.runner import GraphRuntime
 from records.agents import create_agent, get_agent, list_agents, update_agent
 from records.audit import read_audit, verify_chain, write_audit
 from records.auth import AuthError, User, authenticate, create_token
@@ -40,7 +36,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Dolphin agent builder API", version="0.2.0", lifespan=lifespan)
-runtime = FakeRuntime(audit=write_audit)
+runtime = GraphRuntime()
 
 
 def load_config(config_id: str) -> AgentConfig:
@@ -113,7 +109,7 @@ def search_docs(q: str, tags: list[str] = Query(default=[]), k: int = Query(defa
     return search(q, tags, k)
 
 
-# --- runs (fake runtime) ---
+# --- runs ---
 
 class StartRun(BaseModel):
     config_id: str
@@ -133,7 +129,7 @@ def start_run(body: StartRun, user: User = Depends(current_user)) -> dict:
 
 
 def _get_run(run_id: str):
-    run = runtime.runs.get(run_id)
+    run = runtime.get(run_id)
     if run is None:
         raise HTTPException(404, "no such run")
     return run
@@ -166,7 +162,7 @@ def send_event(run_id: str, event: dict, user: User = Depends(current_user)) -> 
     # "by" always comes from the token; a client-supplied "by" is overwritten.
     event = {**event, "by": {"user_id": str(user.id), "username": user.username, "roles": user.roles}}
     try:
-        return runtime.send(run_id, event).view()
+        return runtime.send(run, event).view()
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
 
