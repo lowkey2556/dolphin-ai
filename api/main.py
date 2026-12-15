@@ -15,14 +15,15 @@ from pydantic import BaseModel
 
 from api.deps import current_user, require_roles
 from blocks.registry import list_blocks
-from builder.build import build_agent
+from builder.build import _allow_drafts, build_agent, stated_limits
 from blocks.validate import validate_config
 from contracts.models import AgentConfig, AuditEvent, BlockSpec, BuildResult, RuleSetSpec, SearchResult
 from fakeruntime.runner import FakeRuntime
+from records.agents import create_agent, get_agent, list_agents, update_agent
 from records.audit import read_audit, verify_chain, write_audit
 from records.auth import AuthError, User, authenticate, create_token
 from rules.registry import list_rule_sets
-from rules.roles import load_role_settings
+from rules.roles import approvers_for, load_role_settings
 from stubs.runner import run_stub
 
 CONFIGS = Path(__file__).resolve().parents[1] / "configs"
@@ -43,10 +44,13 @@ runtime = FakeRuntime(audit=write_audit)
 
 
 def load_config(config_id: str) -> AgentConfig:
+    """A hand-written config from configs/, else a saved agent (saving refuses ids used here)."""
     path = CONFIGS / f"{config_id}.yaml"
-    if not config_id.isidentifier() or not path.exists():
-        raise HTTPException(404, f"no config '{config_id}'")
-    return AgentConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+    if config_id.isidentifier() and path.exists():
+        return AgentConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+    if config_id.isidentifier() and os.environ.get("DATABASE_URL") and (row := get_agent(config_id)):
+        return row["config"]
+    raise HTTPException(404, f"no config '{config_id}'")
 
 
 @app.get("/health")
@@ -183,6 +187,105 @@ def build(body: BuildRequest, user: User = Depends(require_roles(*PREVIEW_ROLES)
                  "risk_tier": cfg.risk_tier if cfg else None},
         at=datetime.now(timezone.utc)))
     return result
+
+
+# --- saved agents: save, edit, approve, publish (all audited) ---
+
+def _checked(config: AgentConfig) -> AgentConfig:
+    """Same rules as the builder, so editing can't get round them. Status is set here, never by the client."""
+    limits = stated_limits(config.purpose)
+    if limits:
+        raise HTTPException(422, {"errors": [f"purpose states its own limits ({', '.join(limits)}); "
+                                             "limits come only from approved rule sets"]})
+    critical = config.risk_tier == "safety_critical"
+    config = config.model_copy(update={"status": "awaiting_approval" if critical else "published"})
+    errors = validate_config(config)
+    drafts = {r.id for r in list_rule_sets() if r.status == "draft"}
+    if not _allow_drafts(None):
+        errors += [f"rule set '{r}' is a draft; it must be approved before agents can use it"
+                   for r in config.rule_sets if r in drafts]
+    if errors:
+        raise HTTPException(422, {"errors": errors})
+    return config
+
+
+def _audit_agent(action: str, user: User, config: AgentConfig, version: int, **extra) -> None:
+    write_audit(AuditEvent(action=action, user_id=str(user.id), agent_id=config.id, step=action,
+                           payload={"version": version, "status": config.status, **extra},
+                           at=datetime.now(timezone.utc)))
+
+
+def _saved(agent_id: str) -> dict:
+    row = get_agent(agent_id)
+    if row is None:
+        raise HTTPException(404, f"no saved agent '{agent_id}'")
+    return row
+
+
+@app.post("/agents")
+def save_agent(config: AgentConfig, user: User = Depends(require_roles(*PREVIEW_ROLES))) -> dict:
+    """Save a built agent. Safety-critical agents wait for approval; others publish straight away."""
+    config = _checked(config)
+    if (CONFIGS / f"{config.id}.yaml").exists() or not create_agent(config, str(user.id)):
+        raise HTTPException(409, f"an agent called '{config.id}' already exists")
+    _audit_agent("edit", user, config, 1, created=True, saved_config=config.model_dump())
+    if config.status == "published":
+        _audit_agent("publish", user, config, 1)
+    return {"id": config.id, "version": 1, "status": config.status}
+
+
+@app.get("/agents")
+def agents(user: User = Depends(current_user)) -> list[dict]:
+    return list_agents()
+
+
+@app.get("/agents/{agent_id}")
+def agent(agent_id: str, user: User = Depends(current_user)) -> dict:
+    return _saved(agent_id)
+
+
+@app.put("/agents/{agent_id}")
+def edit_agent(agent_id: str, config: AgentConfig, version: int,
+               user: User = Depends(require_roles(*PREVIEW_ROLES))) -> dict:
+    """Replace a saved agent. Any edit to a safety-critical agent sends it back for approval."""
+    if config.id != agent_id:
+        raise HTTPException(422, "the agent id can't be changed")
+    _saved(agent_id)
+    config = _checked(config)
+    new = update_agent(config, version, edited_by=str(user.id))
+    if new is None:
+        raise HTTPException(409, f"'{agent_id}' changed since version {version}; reload it")
+    _audit_agent("edit", user, config, new, saved_config=config.model_dump())
+    if config.status == "published":
+        _audit_agent("publish", user, config, new)
+    return {"id": agent_id, "version": new, "status": config.status}
+
+
+class Decision(BaseModel):
+    version: int            # the version the approver reviewed
+    approve: bool
+    note: str = ""
+
+
+@app.post("/agents/{agent_id}/approve")
+def approve_agent(agent_id: str, body: Decision, user: User = Depends(current_user)) -> dict:
+    """Approve or reject a safety-critical agent (company setting agent_publish)."""
+    if not set(user.roles) & set(approvers_for("agent_publish")):
+        raise HTTPException(403, f"only {approvers_for('agent_publish')} can approve agents")
+    row = _saved(agent_id)
+    if row["config"].status != "awaiting_approval":
+        raise HTTPException(409, f"agent is {row['config'].status}, not awaiting approval")
+    if row["edited_by"] == str(user.id):
+        raise HTTPException(403, "nobody approves their own change")
+    config = row["config"].model_copy(update={"status": "published" if body.approve else "draft"})
+    new = update_agent(config, body.version)
+    if new is None:
+        raise HTTPException(409, f"'{agent_id}' changed since version {body.version}; review it again")
+    _audit_agent("approve" if body.approve else "reject", user, config, new,
+                 reviewed_version=body.version, note=body.note)
+    if body.approve:
+        _audit_agent("publish", user, config, new)
+    return {"id": agent_id, "version": new, "status": config.status}
 
 
 # --- audit ---

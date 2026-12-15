@@ -98,6 +98,10 @@ Then open the API docs at **http://localhost:8000/docs**.
 | `GET` | `/auth/me` | Who am I, which roles |
 | `GET` | `/search?q=…&tags=…` | Cited document search |
 | `POST` | `/builds` | Build an agent from a plain-words request |
+| `POST` | `/agents` | Save a built agent: safety-critical ones wait for approval |
+| `GET` | `/agents` · `/agents/{id}` | Saved agents, with status and version |
+| `PUT` | `/agents/{id}?version=…` | Edit an agent; a safety-critical one goes back for approval |
+| `POST` | `/agents/{id}/approve` | Master approves or rejects the exact version reviewed |
 | `POST` | `/runs` | Start an agent |
 | `POST` | `/runs/{id}/events` | Answer a step: values, ticks, approval… |
 | `GET` | `/runs/{id}` | Where a run is |
