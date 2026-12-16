@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from api.main import app
 from blocks.validate import validate_config
 from contracts.models import AgentConfig
+from records.auth import User, create_token
 from stubs.runner import MAX_PASSES_PER_STEP, run_stub
 
 CONFIG = AgentConfig.model_validate(
@@ -61,6 +62,8 @@ def test_api_endpoints(monkeypatch):
     assert client.get("/health").json()["api"] == "ok"
     assert len(client.get("/blocks").json()) == 8
     assert client.get("/rule-sets").json()[0]["id"] == "ese_atmosphere_v1"
-    body = client.post("/stub/run/stub_ese").json()
+    assert client.post("/stub/run/stub_ese").status_code == 401        # login required
+    login = {"Authorization": f"Bearer {create_token(User(id=1, username='t', roles=['crew']))}"}
+    body = client.post("/stub/run/stub_ese", headers=login).json()
     assert body["finished"] is True
-    assert client.post("/stub/run/nope").status_code == 404
+    assert client.post("/stub/run/nope", headers=login).status_code == 404
