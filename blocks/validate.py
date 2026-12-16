@@ -18,6 +18,24 @@ from rules.roles import load_role_settings
 NUMBER_WITH_UNIT = re.compile(r"\d+(\.\d+)?\s*(%|ppm|percent)", re.IGNORECASE)
 
 
+def _strings(value) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [t for v in value.values() for t in _strings(v)]
+    if isinstance(value, list):
+        return [t for v in value for t in _strings(v)]
+    return []
+
+
+def agent_text(name: str, purpose: str, steps: list) -> str:
+    """Everything a reader sees: name, purpose and the text in step settings.
+    The risk rules read all of it, so a harmless-sounding purpose can't hide an
+    enclosed-space checklist."""
+    settings = [s.settings if hasattr(s, "settings") else (s or {}).get("settings", {}) for s in steps]
+    return "\n".join([name, purpose, *_strings(settings)])
+
+
 def _validity_checks(config: AgentConfig, approval_steps: dict) -> list[str]:
     """An approval whose policy names a validity rule set (the entry permit, max 8 hours)
     needs a rule_check with that set before issue and one with permit_from during the work."""
@@ -104,10 +122,10 @@ def validate_config(config: AgentConfig) -> list[str]:
 
     if uses_safety_block and config.risk_tier != "safety_critical":
         errors.append("risk_tier must be 'safety_critical' when a safety-critical block is used")
-    risk = classify_request(config.purpose)
+    risk = classify_request(agent_text(config.name, config.purpose, config.steps))
     if risk.tier == "safety_critical" and config.risk_tier != "safety_critical":
         terms = ", ".join(sorted({m.term for m in risk.matches}))
-        errors.append(f"risk_tier must be 'safety_critical': the request mentions {terms}")
+        errors.append(f"risk_tier must be 'safety_critical': the agent mentions {terms}")
 
     # Belt and braces: no threshold-looking numbers anywhere in step settings text.
     for step in config.steps:

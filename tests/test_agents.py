@@ -150,3 +150,91 @@ def test_only_officers_report_a_timeout(client, monkeypatch):
     r = client.post(events, json={"timeout": True}, headers=crew)
     assert r.status_code == 403 and "officer" in r.text
     assert client.post(events, json={"timeout": True}, headers=off).status_code == 200
+
+
+# --- regression tests from the review of PRs #20 and #23 ---
+
+ENTRY_CHECKLIST = {
+    "id": "tank_prep", "name": "Tank prep", "purpose": "Daily tank preparation list",
+    "roles_allowed": ["crew"], "knowledge_tags": [], "rule_sets": [], "risk_tier": "low", "status": "draft",
+    "steps": [{"id": "pre", "block": "checklist", "next": None, "settings": {"title": "Before going in",
+               "items": [{"id": "air", "text": "Enclosed space ventilated, atmosphere tested, enter now"}]}}]}
+
+
+def test_step_text_makes_an_agent_safety_critical(client):
+    b = token(client, "builder1")
+    r = client.post("/agents", json=ENTRY_CHECKLIST, headers=b)
+    assert r.status_code == 422 and "enclosed space" in r.text
+    saved = client.post("/agents", json=ENTRY_CHECKLIST | {"risk_tier": "safety_critical"}, headers=b).json()
+    assert saved["status"] == "awaiting_approval"
+
+
+def test_an_edit_cannot_lower_the_risk_tier(client):
+    b = token(client, "builder1")
+    harmless = {**ENTRY_CHECKLIST, "id": "tank2", "steps": [{**ENTRY_CHECKLIST["steps"][0], "settings": {
+        "title": "Before starting", "items": [{"id": "tidy", "text": "Work area tidy"}]}}]}
+    cfg = harmless | {"purpose": "Guide crew through enclosed space entry", "risk_tier": "safety_critical"}
+    assert client.post("/agents", json=cfg, headers=b).json()["status"] == "awaiting_approval"
+    r = client.put("/agents/tank2?version=1", json=harmless, headers=b)
+    assert r.status_code == 422 and "can't lower its risk tier" in r.text
+    assert client.get("/agents/tank2", headers=b).json()["config"]["status"] == "awaiting_approval"
+
+
+def test_unapproved_safety_critical_agent_cannot_run(client):
+    b, off = token(client, "builder1"), token(client, "off1")
+    aid = client.post("/agents", json=ese(), headers=b).json()["id"]
+    for who in (off, token(client, "master1")):
+        r = client.post("/runs", json={"config_id": aid}, headers=who)
+        assert r.status_code == 403 and "approve" in r.text
+    # low-risk saved agents can still be previewed by builders before anyone else sees them
+    cfg = assemble(TRAINING_DRAFT, TRAINING_REQUEST).model_dump()
+    assert client.post("/agents", json=cfg, headers=b).status_code == 200
+
+
+def test_stub_run_never_loads_saved_agents(client):
+    aid = client.post("/agents", json=ese(), headers=token(client, "builder1")).json()["id"]
+    assert client.post(f"/stub/run/{aid}").status_code == 404
+    assert client.post("/stub/run/stub_ese").status_code == 200
+
+
+def test_approval_must_name_the_version_on_file(client):
+    """The approver names the version on file; any other version is refused."""
+    m1, m2, b = token(client, "master1"), token(client, "master2"), token(client, "builder1")
+    aid = client.post("/agents", json=ese(), headers=b).json()["id"]
+    assert client.post(f"/agents/{aid}/approve", json={"version": 2, "approve": True},
+                       headers=m1).status_code == 409                # not the version on file
+    assert client.post(f"/agents/{aid}/approve", json={"version": 1, "approve": True},
+                       headers=m2).status_code == 200
+
+
+def test_crew_cannot_acknowledge_their_own_escalation(client, monkeypatch):
+    fake = SearchDocs(search_fn=lambda q, t, k: [SearchResult(
+        text="t", score=1, citation=Citation(doc_id="SMS-ESE-03", section="3.2", page=1, quote="q"))])
+    monkeypatch.setitem(main.runtime.blocks, "search_docs", fake)
+    crew, off = token(client, "crew1"), token(client, "off1")
+    aid = client.post("/agents", json=ese(), headers=token(client, "builder1")).json()["id"]
+    client.post(f"/agents/{aid}/approve", json={"version": 1, "approve": True}, headers=token(client, "master1"))
+    rid = client.post("/runs", json={"config_id": aid}, headers=crew).json()["run_id"]
+    ev = f"/runs/{rid}/events"
+    client.post(ev, json={"values": {"space_name": "No. 2 DB", "reason": "survey", "entrants": "A",
+                "attendant": "B", "space_type": "deck", "permit_valid_hours": 4}}, headers=crew)
+    client.post(ev, json={"ticked": ["risk_assessed", "isolated", "ventilated", "vent_stopped",
+                "rescue_ready", "comms"]}, headers=crew)
+    v = client.post(ev, json={"values": {"O2": 20.9, "CO2": 0.1, "LFL": 0, "H2S": 3, "CO": 0,
+                "detector_id": "GAS-001", "calibration_valid_until": "2099-01-01"}}, headers=crew).json()
+    assert v["status"] == "waiting_event"                      # H2S too high: escalated to an officer
+    r = client.post(ev, json={"ack": True}, headers=crew)
+    assert r.status_code == 403 and "someone else" in r.text
+    assert client.post(ev, json={"ack": True}, headers=off).json()["current_step"] == "gas_readings"
+
+
+def test_agent_change_and_audit_row_commit_together(client, monkeypatch):
+    b = token(client, "builder1")
+    cfg = assemble(TRAINING_DRAFT, TRAINING_REQUEST).model_dump()
+
+    def unavailable(*args):
+        raise RuntimeError("audit unavailable")
+    with monkeypatch.context() as patch, pytest.raises(RuntimeError):
+        patch.setattr(main, "append_audit", unavailable)
+        client.post("/agents", json=cfg, headers=b)
+    assert client.get(f"/agents/{cfg['id']}", headers=b).status_code == 404     # nothing saved without its audit row
