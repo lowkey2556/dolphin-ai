@@ -1,9 +1,10 @@
 # Enclosed space entry permit: validity period (DRAFT, NOT APPROVED)
 #
-# MSC.581(110) annex para 5.2 and appendix 2 note 1 (as cited in the sample
-# permit form SMS-ESE-02 section 1.2): the permit states its validity period,
-# based on the risk assessment, and it is never valid for more than 8 hours.
-# TODO-VERIFY: re-check the clause numbers against the IMO PDF before approval.
+# MSC.581(110) annex para 5.2 and appendix 2 note 1: the permit states its
+# validity period, based on the risk assessment, and it is never valid for
+# more than 8 hours. Clause numbers checked against the IMO PDF on 2026-12-16:
+# para 5.2 says validity "should never be longer than eight hours"; appendix 2
+# note 1 says the permit shows its maximum validity, by default eight hours.
 #
 # The rule_check block works out both inputs; a typed-in value is ignored:
 #   PERMIT_HOURS       the validity asked for (field "permit_valid_hours")

@@ -69,7 +69,7 @@ Based on the example plan in appendix 1.
 
 ## 5 Drills and training
 
-5.1 Crew with rescue and first aid duties are drilled periodically, as required by SOLAS regulation III/19.3.6 (para 6.7). Drill frequency: TODO-VERIFY against SOLAS regulation III/19.3.6.
+5.1 Crew with rescue and first aid duties are drilled periodically, as required by SOLAS regulation III/19.3.6 (para 6.7). Each crew member with enclosed space entry or rescue duties takes part in an enclosed space entry and rescue drill at least once every two months (SOLAS regulation III/19.3.6, added by resolution MSC.350(92), in force 1 January 2015). Checked against public summaries of SOLAS, not the SOLAS text itself.
 
 5.2 Training covers at least hazard recognition, the speed of oxygen depletion, signs of exposure, personal protective equipment, rescue and first aid including CPR, communications, gas instruments and rescue equipment (para 6.7).
 
