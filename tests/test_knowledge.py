@@ -9,7 +9,7 @@ import pytest
 from knowledge import index as faiss_index
 from knowledge.check import check_index
 from knowledge.ingest import ingest
-from knowledge.models import HashEmbedder, IdentityReranker
+from knowledge.models import HashEmbedder, IdentityReranker, load_local_first
 from knowledge.parse import parse_pdf
 from knowledge.search import Searcher
 from records.db import connect
@@ -109,3 +109,26 @@ def test_empty_query_returns_nothing(ingested):
 def test_index_build_rejects_length_mismatch():
     with pytest.raises(ValueError):
         faiss_index.build([1, 2], np.zeros((1, 4), dtype="float32"))
+
+
+class FakeModel:
+    """Records how it was loaded; 'cached' says whether a local copy exists."""
+    calls: list = []
+    cached = True
+
+    def __init__(self, name, local_files_only=False, **kwargs):
+        FakeModel.calls.append(local_files_only)
+        if local_files_only and not FakeModel.cached:
+            raise OSError("not in the local cache")
+
+
+def test_models_load_from_cache_without_the_network():
+    FakeModel.calls, FakeModel.cached = [], True
+    load_local_first(FakeModel, "m", device="cpu")
+    assert FakeModel.calls == [True]            # cached: no download attempt
+
+
+def test_models_download_only_when_not_cached():
+    FakeModel.calls, FakeModel.cached = [], False
+    load_local_first(FakeModel, "m", device="cpu")
+    assert FakeModel.calls == [True, False]     # fresh install: one download
