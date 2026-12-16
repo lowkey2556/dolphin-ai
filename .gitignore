@@ -6,3 +6,5 @@ data/
 *.faiss
 .env
 *.egg-info/
+node_modules/
+web/dist/

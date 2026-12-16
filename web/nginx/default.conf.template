@@ -1,0 +1,26 @@
+# The nginx image fills in ${API_URL} from the environment at start-up.
+server {
+    listen 80;
+    root /usr/share/nginx/html;
+
+    # /api/agents -> ${API_URL}/agents, the same rewrite as the Vite dev proxy.
+    location /api/ {
+        proxy_pass ${API_URL}/;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # Builds call the local model, which can be slow on CPU.
+        proxy_read_timeout 300s;
+        client_max_body_size 20m;
+    }
+
+    location /assets/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+        add_header Cache-Control "no-cache";
+    }
+}

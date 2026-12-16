@@ -87,7 +87,7 @@ docker compose exec api python -m knowledge.check                          # ind
 docker compose exec api python -m pytest                                   # full test suite
 ```
 
-Then open the API docs at **http://localhost:8000/docs**.
+Then open the web app at **http://localhost:8080** and sign in with a seeded login, or the API docs at **http://localhost:8000/docs**.
 
 <details>
 <summary><b>API endpoints</b></summary>
