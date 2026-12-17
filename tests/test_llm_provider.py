@@ -47,6 +47,7 @@ def test_sends_schema_as_structured_output_and_parses_reply(server):
     path, body = FakeOllama.seen[0]
     assert path == "/api/chat" and body["model"] == "qwen2.5:7b" and body["stream"] is False
     assert body["format"] == SCHEMA and body["options"]["temperature"] == 0
+    assert body["options"]["num_ctx"] >= 8192          # prompt + worked example + draft must fit
     assert body["messages"] == [{"role": "user", "content": "make an agent"}]
 
 
