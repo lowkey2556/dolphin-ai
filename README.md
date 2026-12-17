@@ -118,7 +118,7 @@ Keep the run ID returned by `POST /runs`. After an API restart, fetch
 The original configuration, answers, citations and loop counts stay with the run.
 Editing an agent only affects new runs.
 
-LangGraph follows the configured steps until a pause or a terminal result.
+The runtime follows the configured steps until a pause or a terminal result.
 Dolphin commits a PostgreSQL checkpoint and its audit entries together at that
 boundary. If the API stops mid-request, check the saved prompt before retrying.
 An escalation or timer wait takes an explicit `{"ack": true}` or
@@ -156,7 +156,7 @@ blocks/        the 8 blocks, their settings schemas, config validator, report te
 rules/         rule sets, check_rules(), risk tiers and role settings (rules/policy/)
 knowledge/     PDF parsing, embeddings, FAISS index, hybrid search, eval sets, quiz banks
 records/       logins, roles and the append-only audit log
-runtime/       LangGraph runner with PostgreSQL checkpoints at waits and completion
+runtime/       step runner with PostgreSQL checkpoints at waits and completion
 fakeruntime/   in-memory runner for isolated block tests
 api/           FastAPI app
 db/            PostgreSQL schema

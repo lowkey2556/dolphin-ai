@@ -11,7 +11,7 @@ This revises Raghavan's plan of 9 Dec 2026. Everything not listed below is uncha
 3. The audit log and JWT logins move from Person B to Person A.
 4. Each milestone has a target date (placeholders until both people confirm).
 5. Each builder acceptance request runs 5 times and must pass every time.
-6. Steps may loop back to an earlier step and wait for a person; LangGraph's saved state lets waits survive a restart.
+6. Steps may loop back to an earlier step and wait for a person; the run's saved checkpoint lets waits survive a restart.
 7. `AgentConfig` gets a `schema_version` field.
 8. `build_agent`'s `answers` defaults to `None`, not a shared `{}`.
 9. The approver-roles question is marked as blocking M2.
@@ -49,7 +49,7 @@ We keep the proposed stack but build less of it at once: one agent framework, on
 | API and models | Python 3.11, FastAPI, Pydantic |  |
 | Agent builder | Local model through Ollama (Qwen2.5 7B, or 14B if the GPU allows), using Ollama's structured output so the model fills a JSON agent config; the config is validated against the JSON Schema and the block and rule-set registries, and invalid drafts are sent back with the errors. A small model makes more invalid drafts, so the validate-and-retry loop (up to 3 retries) is essential. The call sits behind one \`LLMProvider\` interface | A free hosted API (such as the Gemini free tier) behind the same interface, if the company allows data to leave the ship |
 | Agent configs | YAML files, one per agent, checked against a JSON Schema; versioned in PostgreSQL |  |
-| Runtime | LangGraph builds a graph from any valid config at run time, with a PostgreSQL checkpointer so loops and waits survive a restart; no agent-specific code |  |
+| Runtime | A plain step loop runs any valid config, with PostgreSQL checkpoints so loops and waits survive a restart; no agent-specific code (LangGraph was dropped: it only walked the steps and pulled in langchain-core) |  |
 | Parsing and chunking | PyMuPDF and plain Python (no LangChain) | Unstructured for messy Word files |
 | Embeddings | Local multilingual model (bge-m3 or e5) |  |
 | Search | FAISS index for vectors (`IndexIDMap`, ids map to chunk rows in PostgreSQL); PostgreSQL full-text search for keywords; the two merged as hybrid search; bge-reranker on the top results | IVF or HNSW index if the library grows |
@@ -72,7 +72,7 @@ Person A builds what an agent is made of, plus the logins and the audit log; Per
 | Knowledge | Sample SMS docs, parsing, chunking, embeddings, FAISS index, hybrid search with citations, reranking, document tags agents can reference | The config editor and preview: show the draft agent as steps, let the user change it, run a test |
 | Safety | Approved rule sets and their thresholds files, the risk-tier rules (which requests count as safety-critical), safety test scenarios | The approval step for safety-critical agents (screens and flow) |
 | Records and access | JWT logins and roles; the audit log and `write_audit()` | Calls `write_audit()` for every build, edit, approval and run; uses roles to show the right screens |
-| Runs | Each block's code behind one `Block.run()` interface | The LangGraph runtime that turns any config into a graph, including loops and waits; FastAPI endpoints; the React app |
+| Runs | Each block's code behind one `Block.run()` interface | The runtime that runs any config, including loops and waits; FastAPI endpoints; the React app |
 | Tests | Block unit tests, rule-set tests, search eval set, login and audit tests | Builder acceptance tests: fixed requests, each run 5 times, must produce valid, working agents every time |
 | Stubs until joined | A fake runtime that calls blocks in order | Fake blocks, a fake registry and a fake auth token from fixtures |
 
@@ -110,7 +110,7 @@ class Step(BaseModel):
                             # may point back to an earlier step (a loop,
                             # e.g. gas re-test during entry)
     wait: Wait | None = None  # pause here until the event; state is saved
-                              # by the LangGraph checkpointer, so a wait
+                              # in the run_checkpoints table, so a wait
                               # survives a restart
 
 class AgentConfig(BaseModel):   # saved as YAML

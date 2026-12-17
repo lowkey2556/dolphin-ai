@@ -1,6 +1,6 @@
 """Stub blocks and a stub sequential runner (M0 only).
 
-Not the LangGraph runtime (Person B) and not the M1 fake runtime on real
+Not the persistent runtime (Person B) and not the M1 fake runtime on real
 blocks. Stub blocks return canned results. The stub rule_check fails on its
 first call and passes after, so the escalate -> retest loop is exercised.
 Waits are resolved at once as if the event arrived.
