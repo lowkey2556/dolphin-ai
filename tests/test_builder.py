@@ -164,6 +164,30 @@ def test_cannot_build_gives_the_reason():
     assert result.config is None and result.errors == ["I can't build this yet: No block can send orders to suppliers."]
 
 
+def test_model_writes_questions_and_draft_before_cannot_build():
+    # the model fills keys in schema order; "cannot_build" first made small models give up
+    assert list(schema()["properties"]) == ["questions", "agent", "cannot_build"]
+    assert list(reply_schema(0, [], [])["properties"]) == ["agent", "cannot_build"]
+
+
+def test_cannot_build_after_a_correction_is_a_failed_try_not_an_answer():
+    bad = copy.deepcopy(TRAINING_DRAFT)
+    bad["steps"][1]["settings"]["query"] = "Is 18% oxygen safe?"
+    llm = FakeProvider([reply(bad), reply(cannot_build="Limits must come from a rule set."), reply(TRAINING_DRAFT)])
+    result = build_agent(TRAINING_REQUEST, provider=llm)
+    assert result.errors == [] and result.config is not None and len(llm.calls) == 3
+    assert "number with a unit" in llm.calls[2][0]          # the original errors are sent again
+
+
+def test_prompt_says_what_approval_policies_need():
+    llm = FakeProvider([reply(ESE_DRAFT)])
+    build_agent(ESE_REQUEST, provider=llm, allow_draft_rule_sets=True)
+    prompt = llm.calls[0][0]
+    assert "permit_from set to this approval step's id" in prompt          # entry_permit_authorise
+    assert "named space_type" in prompt                                     # entry_permit_prepare
+    assert "Missing details are never a reason to refuse" in prompt
+
+
 def test_model_down_says_so():
     result = build_agent(TRAINING_REQUEST, provider=FakeProvider([LLMError("Cannot reach Ollama")]))
     assert result.config is None and "needs the local model" in result.errors[0]
