@@ -1,4 +1,4 @@
-# API + PostgreSQL. Person B adds the React app service.
+# PostgreSQL + API + React web app. Open http://localhost:8080 for the app.
 services:
   db:
     image: postgres:16
@@ -29,6 +29,13 @@ services:
       - models:/models                        # Hugging Face model cache (download once)
     depends_on:
       db: {condition: service_healthy}
+
+  web:
+    build: ./web
+    environment:
+      API_URL: http://api:8000   # where nginx forwards /api/ requests
+    ports: ["8080:80"]
+    depends_on: [api]
 
 volumes:
   pgdata:

@@ -3,6 +3,11 @@
 Start the API on port 8000 and seed development users as described in the project README.
 From web/ with Node 22.12+ run `npm ci`, then `npm run dev`. Open the local URL printed by Vite.
 The development server proxies /api to FastAPI. Run `npm run build` to check types and build dist/.
+Set DOLPHIN_API_URL to point the dev proxy at an API other than http://127.0.0.1:8000.
+
+Docker Compose also builds and serves the app at http://localhost:8080 (nginx, see Dockerfile).
+nginx forwards /api/ to the API service, so the browser sees one origin and no CORS setup is needed.
+To point it at another API, change API_URL on the web service in docker-compose.yml.
 
 Sign in with a seeded builder account. Training example opens an unsaved workflow without calling a model.
 Expand steps to inspect settings and routes. Saving the example publishes it to the connected database.
