@@ -5,7 +5,7 @@ steps, constrained by a JSON Schema built from Person A's registries (block
 specs, rule-set ids, document tags, approval policies). Everything that
 decides safety is set here in plain Python, never by the model:
 
-- risk_tier comes from the blocks used and the risk-tier rules on the request;
+- risk_tier comes from the blocks used and the risk-tier rules on the request, name and step text;
 - status follows from risk_tier (safety-critical agents wait for approval);
 - rule_sets is the list of rule sets the steps actually check;
 - purpose is the request as typed.
@@ -25,7 +25,7 @@ import yaml
 from pydantic import ValidationError
 
 from blocks.registry import list_blocks
-from blocks.validate import NUMBER_WITH_UNIT, validate_config
+from blocks.validate import NUMBER_WITH_UNIT, agent_text, validate_config
 from builder.llm import LLMError, OllamaProvider
 from contracts.interfaces import LLMProvider
 from contracts.models import AgentConfig, BuildResult, Question
@@ -147,7 +147,7 @@ def assemble(draft: dict, request: str) -> AgentConfig:
     step_tags = [t for s in steps for t in s.get("settings", {}).get("tags", [])]
     safety_blocks = {b.type for b in list_blocks() if b.safety_critical}
     critical = (any(s.get("block") in safety_blocks for s in steps)
-                or classify_request(request).tier == "safety_critical")
+                or classify_request(agent_text(draft["name"], request, steps)).tier == "safety_critical")
     return AgentConfig(
         id=_slug(draft["name"]), name=draft["name"], purpose=request,
         roles_allowed=draft["roles_allowed"],
