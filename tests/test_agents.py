@@ -192,9 +192,11 @@ def test_unapproved_safety_critical_agent_cannot_run(client):
 
 
 def test_stub_run_never_loads_saved_agents(client):
-    aid = client.post("/agents", json=ese(), headers=token(client, "builder1")).json()["id"]
-    assert client.post(f"/stub/run/{aid}").status_code == 404
-    assert client.post("/stub/run/stub_ese").status_code == 200
+    b = token(client, "builder1")
+    aid = client.post("/agents", json=ese(), headers=b).json()["id"]
+    assert client.post(f"/stub/run/{aid}").status_code == 401                 # login required (#28)
+    assert client.post(f"/stub/run/{aid}", headers=b).status_code == 404      # saved agents never load here
+    assert client.post("/stub/run/stub_ese", headers=b).status_code == 200
 
 
 def test_approval_must_name_the_version_on_file(client):
@@ -224,7 +226,7 @@ def test_crew_cannot_acknowledge_their_own_escalation(client, monkeypatch):
                 "detector_id": "GAS-001", "calibration_valid_until": "2099-01-01"}}, headers=crew).json()
     assert v["status"] == "waiting_event"                      # H2S too high: escalated to an officer
     r = client.post(ev, json={"ack": True}, headers=crew)
-    assert r.status_code == 403 and "someone else" in r.text
+    assert r.status_code == 403 and "can answer this wait" in r.text           # roles check from #28
     assert client.post(ev, json={"ack": True}, headers=off).json()["current_step"] == "gas_readings"
 
 

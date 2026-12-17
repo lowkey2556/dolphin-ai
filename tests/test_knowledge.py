@@ -9,7 +9,8 @@ import pytest
 from knowledge import index as faiss_index
 from knowledge.check import check_index
 from knowledge.ingest import ingest
-from knowledge.models import HashEmbedder, IdentityReranker
+from knowledge.models import (RERANK_BATCH, CrossEncoderReranker, HashEmbedder, IdentityReranker,
+                              load_local_first)
 from knowledge.parse import parse_pdf
 from knowledge.search import Searcher
 from records.db import connect
@@ -109,3 +110,60 @@ def test_empty_query_returns_nothing(ingested):
 def test_index_build_rejects_length_mismatch():
     with pytest.raises(ValueError):
         faiss_index.build([1, 2], np.zeros((1, 4), dtype="float32"))
+
+
+class FakeModel:
+    """Records how it was loaded; 'cached' says whether a local copy exists."""
+    calls: list = []
+    cached = True
+
+    def __init__(self, name, local_files_only=False, **kwargs):
+        FakeModel.calls.append(local_files_only)
+        if local_files_only and not FakeModel.cached:
+            raise OSError("not in the local cache")
+
+
+def test_models_load_from_cache_without_the_network():
+    FakeModel.calls, FakeModel.cached = [], True
+    load_local_first(FakeModel, "m", device="cpu")
+    assert FakeModel.calls == [True]            # cached: no download attempt
+
+
+def test_models_download_only_when_not_cached():
+    FakeModel.calls, FakeModel.cached = [], False
+    load_local_first(FakeModel, "m", device="cpu")
+    assert FakeModel.calls == [True, False]     # fresh install: one download
+
+
+class FakeCrossEncoder:
+    """Scores a pair by its passage length and records what it was given."""
+
+    def predict(self, pairs, batch_size=32):
+        self.pairs, self.batch_size = pairs, batch_size
+        return np.array([float(len(p)) for _, p in pairs])
+
+
+def test_reranker_scores_short_passages_together_but_keeps_order():
+    reranker = object.__new__(CrossEncoderReranker)
+    reranker.model = FakeCrossEncoder()
+    passages = ["a much longer passage here", "short", "medium one"]
+    scores = reranker.score("q", passages)
+    assert scores == [float(len(p)) for p in passages]          # each score stays with its passage
+    assert [p for _, p in reranker.model.pairs] == ["short", "medium one", "a much longer passage here"]
+    assert reranker.model.batch_size == RERANK_BATCH
+
+
+def test_warm_up_loads_the_reranker_without_a_database(monkeypatch, tmp_path):
+    import knowledge.search as ks
+    used = []
+
+    class Recorder(IdentityReranker):
+        def score(self, query, passages):
+            used.append(query)
+            return super().score(query, passages)
+
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setattr(ks, "_default", Searcher(embedder=HashEmbedder(), reranker=Recorder(),
+                                                 index_path=tmp_path / "none.faiss"))
+    ks.warm_up()                                   # no index, no database: must not raise
+    assert used == ["warm up"]

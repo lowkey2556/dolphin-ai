@@ -33,6 +33,10 @@ async def lifespan(app: FastAPI):
     if os.environ.get("DATABASE_URL"):
         from records.db import init_db
         init_db()
+    if os.environ.get("WARM_UP_MODELS") == "1":       # set in docker-compose, off in tests
+        import threading
+        from knowledge.search import warm_up
+        threading.Thread(target=warm_up, daemon=True, name="warm-up-models").start()
     yield
 
 
@@ -165,9 +169,12 @@ def send_event(run_id: str, event: dict, user: User = Depends(current_user)) -> 
     step = next(s for s in run.config.steps if s.id == run.current)
     owner = run.user_id == str(user.id)
     if run.status == "waiting_event":
-        allowed = set(step.settings.get("to_roles", [])) | set(SUPERVISORS)
-        if not owner and not set(user.roles) & allowed:
-            raise HTTPException(403, "not allowed to answer this wait")
+        to_roles = step.settings.get("to_roles", [])
+        allowed = set(to_roles) | set(SUPERVISORS)
+        # A wait sent to named roles (e.g. an escalation to the officer) is answered
+        # by those roles; the person running the agent can't acknowledge it for them.
+        if not set(user.roles) & allowed and (to_roles or not owner):
+            raise HTTPException(403, f"only {sorted(allowed)} can answer this wait")
         # shortcut: no automatic timers yet, so only supervisors may report a timeout; drop when timers exist
         if event.get("timeout") and not set(user.roles) & set(SUPERVISORS):
             raise HTTPException(403, "only an officer can report a timeout")
@@ -346,8 +353,8 @@ def audit_verify(user: User = Depends(require_roles("admin"))) -> dict:
 # --- M0 smoke test ---
 
 @app.post("/stub/run/{config_id}")
-def stub_run(config_id: str) -> dict:
-    """Validate a config from configs/ and run it on stub blocks. No login, so never a saved agent."""
+def stub_run(config_id: str, user: User = Depends(current_user)) -> dict:
+    """Validate a config from configs/ and run it on stub blocks. Never a saved agent."""
     config = hand_written(config_id)
     if config is None:
         raise HTTPException(404, f"no config '{config_id}'")

@@ -17,6 +17,11 @@ import numpy as np
 
 EMBED_MODEL = os.environ.get("EMBED_MODEL", "intfloat/multilingual-e5-base")
 RERANK_MODEL = os.environ.get("RERANK_MODEL", "BAAI/bge-reranker-base")
+# Passages are scored shortest first in small batches, so short ones are not
+# padded to the longest. Same scores; on the 30 eval questions in Docker
+# (2026-12-17) rerank time fell from 4.9 s to 2.9 s per search (batch 1: 3.7 s,
+# 2: 2.9 s, 8: 3.4 s, 32 = the old single batch: 4.9 s).
+RERANK_BATCH = 4
 
 
 class Embedder(Protocol):
@@ -31,13 +36,26 @@ class Reranker(Protocol):
     def score(self, query: str, passages: list[str]) -> list[float]: ...
 
 
+def load_local_first(cls, name: str, **kwargs):
+    """Load a model from the local cache without touching the network.
+
+    Only a model that isn't cached yet (a fresh install) is downloaded. Without
+    this, every load first asks huggingface.co for updates, and with no network
+    each of those requests retries for about a minute before using the cache.
+    """
+    try:
+        return cls(name, local_files_only=True, **kwargs)
+    except Exception:    # not in the cache yet: download it once
+        return cls(name, **kwargs)
+
+
 class E5Embedder:
     """e5 models expect 'query: ' / 'passage: ' prefixes."""
 
     def __init__(self, name: str = EMBED_MODEL):
         from sentence_transformers import SentenceTransformer
         self.name = name
-        self.model = SentenceTransformer(name, device="cpu")
+        self.model = load_local_first(SentenceTransformer, name, device="cpu")
         self.dim = self.model.get_sentence_embedding_dimension()
 
     def embed_passages(self, texts: list[str]) -> np.ndarray:
@@ -52,12 +70,17 @@ class E5Embedder:
 class CrossEncoderReranker:
     def __init__(self, name: str = RERANK_MODEL):
         from sentence_transformers import CrossEncoder
-        self.model = CrossEncoder(name, device="cpu", max_length=512)
+        self.model = load_local_first(CrossEncoder, name, device="cpu", max_length=512)
 
     def score(self, query: str, passages: list[str]) -> list[float]:
         if not passages:
             return []
-        return [float(s) for s in self.model.predict([(query, p) for p in passages])]
+        order = sorted(range(len(passages)), key=lambda i: len(passages[i]))
+        raw = self.model.predict([(query, passages[i]) for i in order], batch_size=RERANK_BATCH)
+        scores = [0.0] * len(passages)
+        for pos, i in enumerate(order):
+            scores[i] = float(raw[pos])
+        return scores
 
 
 class HashEmbedder:

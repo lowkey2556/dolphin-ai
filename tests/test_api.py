@@ -73,3 +73,26 @@ def test_run_roles_and_audit(client):
     logins = client.get("/audit?action=login", headers=master).json()
     assert {e["payload"]["username"] for e in logins} >= {"off1", "master1", "crew1"}
     assert client.get("/audit/verify", headers=admin).json() == {"ok": True, "message": "ok"}
+
+
+def test_crew_cannot_acknowledge_their_own_escalation(client, monkeypatch):
+    published = main.load_config("ese_entry_m1").model_copy(update={"status": "published"})
+    monkeypatch.setattr(main, "load_config", lambda config_id: published)
+    crew, off = token(client, "crew1"), token(client, "off1")
+    rid = client.post("/runs", json={"config_id": "ese_entry_m1"}, headers=crew).json()["run_id"]
+
+    def send(ev, who=crew):
+        r = client.post(f"/runs/{rid}/events", json=ev, headers=who)
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    send({"values": {"space_name": "No. 2 DB", "reason": "survey", "entrants": "A", "attendant": "B",
+                     "space_type": "deck", "permit_valid_hours": 4}})
+    send({"ticked": ["risk_assessed", "isolated", "ventilated", "vent_stopped", "rescue_ready", "comms"]})
+    v = send({"values": {"O2": 19.5, "CO2": 0.1, "LFL": 0, "H2S": 0, "CO": 0, "detector_id": "GAS-001",
+                         "calibration_valid_until": "2099-01-01"}})
+    assert v["current_step"] == "escalate_officer" and v["status"] == "waiting_event"
+    # the escalation goes to the officer: the crew member running the agent can't clear it
+    r = client.post(f"/runs/{rid}/events", json={"ack": True}, headers=crew)
+    assert r.status_code == 403
+    assert send({"ack": True}, who=off)["current_step"] == "gas_readings"
