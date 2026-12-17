@@ -3,7 +3,7 @@
 For testing Person A's blocks without Person B's code. It follows `next`
 (including loops back to earlier steps), pauses on "waiting" outcomes and on
 step waits, and writes one audit event per step. Runs are kept in memory
-only: surviving a restart is the LangGraph runtime's job (Person B).
+only: surviving a restart is runtime/runner.py's job (Person B).
 
 Events sent to a waiting run:
   - to a block that is waiting: its input, e.g. {"values": {...}},

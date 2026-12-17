@@ -1,11 +1,8 @@
-"""A graph invocation runs from one durable pause to the next.
+"""A run advances from one durable pause to the next.
 
 Only committed pauses and terminal results are visible. The config snapshot,
 step counters and audit rows commit together, even across multiple API workers.
 """
-from typing import TypedDict
-
-from langgraph.graph import END, START, StateGraph
 from psycopg.types.json import Jsonb
 from pydantic import TypeAdapter
 
@@ -13,42 +10,24 @@ from blocks.library import default_blocks
 from contracts.models import AgentConfig
 from records.audit import append_audit
 from records.db import connect
-from runtime.steps import MAX_PASSES_PER_STEP, Run, StepRunner
+from runtime.steps import Run, StepRunner
 
 snapshot = TypeAdapter(Run)
 
 
-class State(TypedDict):
-    run: Run
-    event: dict | None
-
-
 def advance(engine: StepRunner, run: Run, event: dict | None) -> Run:
-    # Internal names avoid LangGraph reserved characters in user step IDs.
-    nodes = {step.id: f"step_{i}" for i, step in enumerate(run.config.steps)}
-    graph = StateGraph(State)
+    """Run steps until the run pauses, stops or reaches the end.
 
-    def route(state: State) -> str:
-        current = state["run"]
-        if current.status != "running" or current.current is None:
-            return END
-        return nodes[current.current]
-
-    def execute(state: State) -> State:
-        current = state["run"]
-        engine.execute(current, state["event"])
-        return {"run": current, "event": None}
-
+    StepRunner follows `next` (loops included) and stops runaway loops itself
+    with an audited NO-GO at MAX_PASSES_PER_STEP, so no extra limit is needed.
+    """
     run.status = "running"
-    graph.add_edge(START, nodes[run.current])
-    for node in nodes.values():
-        graph.add_node(node, execute)
-        graph.add_conditional_edges(node, route)
-    # Let Dolphin stop loops with an audited NO-GO before LangGraph's limit.
-    limit = len(nodes) * (MAX_PASSES_PER_STEP + 1) + 5
-    result = graph.compile().invoke({"run": run, "event": event}, {"recursion_limit": limit})
-    run = result["run"]
-    return engine.finish(run) if run.current is None else run
+    while run.current is not None:
+        engine.execute(run, event)
+        event = None
+        if run.status != "running":
+            return run
+    return engine.finish(run)
 
 
 class GraphRuntime:

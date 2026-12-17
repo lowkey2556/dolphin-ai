@@ -43,7 +43,7 @@ class Step(BaseModel):
                             # may point back to an earlier step (a loop,
                             # e.g. gas re-test during entry)
     wait: Wait | None = None  # pause here until the event; state is saved
-                              # by the LangGraph checkpointer, so a wait
+                              # in the run_checkpoints table, so a wait
                               # survives a restart
 
 
