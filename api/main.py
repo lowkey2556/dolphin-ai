@@ -32,6 +32,10 @@ async def lifespan(app: FastAPI):
     if os.environ.get("DATABASE_URL"):
         from records.db import init_db
         init_db()
+    if os.environ.get("WARM_UP_MODELS") == "1":       # set in docker-compose, off in tests
+        import threading
+        from knowledge.search import warm_up
+        threading.Thread(target=warm_up, daemon=True, name="warm-up-models").start()
     yield
 
 
