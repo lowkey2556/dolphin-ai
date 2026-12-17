@@ -144,8 +144,20 @@ class Searcher:
 _default: Searcher | None = None
 
 
-def search(query: str, tags: list[str], k: int = 5) -> list[SearchResult]:
+def _searcher() -> Searcher:
     global _default
     if _default is None:
         _default = Searcher()
-    return _default.search(query, tags, k)
+    return _default
+
+
+def search(query: str, tags: list[str], k: int = 5) -> list[SearchResult]:
+    return _searcher().search(query, tags, k)
+
+
+def warm_up() -> None:
+    """Load both models and the index now, so the first real search does not
+    wait for them (about a minute on the laptop's CPU). Needs no database."""
+    s = _searcher()
+    s._vector_ids("warm up")
+    (s._reranker or default_reranker()).score("warm up", ["warm up"])

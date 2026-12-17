@@ -21,6 +21,7 @@ services:
       JWT_SECRET: dev-only-jwt-secret-change-me-0123456789   # DEV ONLY
       EMBED_MODEL: intfloat/multilingual-e5-base
       RERANK_MODEL: BAAI/bge-reranker-base
+      WARM_UP_MODELS: "1"                     # load search models at startup, not on the first search
     ports: ["8000:8000"]
     volumes:
       - ./docs/samples:/app/docs/samples:ro   # source documents
