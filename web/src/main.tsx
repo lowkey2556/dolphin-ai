@@ -1,6 +1,6 @@
 import {useEffect, useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {example, request, type Session, type Summary, type RecordView} from './api'
+import {ApiError, SessionEnded, example, request, type Session, type Summary, type RecordView} from './api'
 import './style.css'
 
 const label = (text:string) => text.replaceAll('_',' ')
@@ -11,7 +11,7 @@ const brand = <strong className="brand"><svg width="40" height="32" viewBox="0 0
 function App(){
   const [user,login] = useState<Session>()
   const [error,fail] = useState('')
-  if(user) return <Library user={user} logout={()=>login(undefined)}/>
+  if(user) return <Library user={user} logout={(reason='')=>{fail(reason);login(undefined)}}/>
   return <main className="sea"><form onSubmit={async e=>{
     e.preventDefault()
     const credentials = Object.fromEntries(new FormData(e.currentTarget))
@@ -30,7 +30,7 @@ function App(){
   </form></main>
 }
 
-function Library({user,logout}:{user:Session,logout:()=>void}){
+function Library({user,logout}:{user:Session,logout:(reason?:string)=>void}){
   const [agents,list] = useState<Summary[]>()
   const [record,open] = useState<RecordView>()
   const [error,fail] = useState('')
@@ -44,16 +44,19 @@ function Library({user,logout}:{user:Session,logout:()=>void}){
     try {
       if(id) open(await request<RecordView>('/agents/'+encodeURIComponent(id),token))
       else list(await request<Summary[]>('/agents',token))
-    } catch(err){fail((err as Error).message)}
+    } catch(err){
+      if(err instanceof SessionEnded) return logout(err.message)
+      fail((err as Error).message)
+    }
     finally {loading(false)}
   }
   useEffect(()=>{void load()},[])
   const matches = agents?.filter(a=>a.name.toLowerCase().includes(query.trim().toLowerCase()))
   return <>
     <header>{brand}<span>{user.username} · {user.roles.map(label).join(', ')}</span>
-      <button className="quiet" onClick={logout}>Sign out</button></header>
-    <main>{record ? <Editor record={record} editable={editable} token={token}
-      back={()=>{open(undefined);void load()}}/> :
+      <button className="quiet" onClick={()=>logout()}>Sign out</button></header>
+    <main>{record ? <Editor key={record.config.id+'@'+record.version} record={record} editable={editable} token={token}
+      back={()=>{open(undefined);void load()}} reload={()=>load(record.config.id)} ended={logout}/> :
     <>
       <div className="bar"><h1>My agents</h1>
       {editable && <button disabled={busy} onClick={()=>open(example())}>+ Training example</button>}</div>
@@ -68,12 +71,14 @@ function Library({user,logout}:{user:Session,logout:()=>void}){
   </>
 }
 
-function Editor({record,editable,token,back}:{record:RecordView,editable:boolean,token:string,back:()=>void}){
+function Editor({record,editable,token,back,reload,ended}:{record:RecordView,editable:boolean,token:string,
+  back:()=>void,reload:()=>void,ended:(reason:string)=>void}){
   const {config,version} = record
   const [name,rename] = useState(config.name)
   const [settings,edit] = useState(config.steps.map(s=>JSON.stringify(s.settings,null,2)))
   const [error,fail] = useState('')
   const [busy,saving] = useState(false)
+  const [stale,outdated] = useState(false)
   async function save(){
     saving(true)
     fail('')
@@ -85,7 +90,11 @@ function Editor({record,editable,token,back}:{record:RecordView,editable:boolean
       const path = version ? '/agents/'+encodeURIComponent(config.id)+'?version='+version : '/agents'
       await request(path,token,{...config,name:name.trim(),steps},version?'PUT':'POST')
       back()
-    }catch(err){fail((err as Error).message);saving(false)}
+    }catch(err){
+      if(err instanceof SessionEnded) return ended(err.message)
+      outdated(err instanceof ApiError && err.status===409 && version>0)
+      fail((err as Error).message);saving(false)
+    }
   }
   return <>
     <button className="link" disabled={busy} onClick={back}>← My agents</button>
@@ -104,7 +113,7 @@ function Editor({record,editable,token,back}:{record:RecordView,editable:boolean
       {s.wait!=null && <pre>{JSON.stringify(s.wait,null,2)}</pre>}
       <small>{!s.next?'End of workflow':typeof s.next==='string'?'Next → '+s.next:'Pass → '+s.next.pass+' · Fail → '+s.next.fail}</small>
     </details>)}
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert">{error}{stale && <> <button onClick={reload}>Load latest version</button></>}</p>}
     {editable && <button disabled={busy||!name.trim()} onClick={save}>{config.risk_tier==='low'?'Save and publish':'Save and submit for approval'}</button>}
   </>
 }

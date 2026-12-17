@@ -6,25 +6,37 @@ export type Agent = Omit<Summary,'version'> & {
 }
 export type RecordView = {config:Agent, version:number}
 
+// Thrown when the API refuses the token (expired or invalid): the app returns to sign-in.
+export class SessionEnded extends Error {}
+export class ApiError extends Error { constructor(message:string, readonly status:number){ super(message) } }
+
 export async function request<T>(path:string, token = '', body?:unknown, method = body ? 'POST' : 'GET'):Promise<T> {
   const response = await fetch('/api' + path, {
     method, headers:{'Content-Type':'application/json', ...(token ? {Authorization:'Bearer '+token} : {})},
     body: JSON.stringify(body)
   })
   const data = await response.json().catch(() => null)
+  if (response.status === 401 && token) throw new SessionEnded('Your session has ended. Sign in again.')
   if (!response.ok || !data) {
     const detail = data?.detail
     const message = Array.isArray(detail)
       ? detail.map(e => e.loc.join(' › ') + ' — ' + e.msg).join('\n')
-      : detail?.errors?.join('\n') || detail
-    throw new Error(message || 'Cannot reach Dolphin. Check that the API is running.')
+      : typeof detail === 'string' ? detail : detail?.errors?.join('\n')
+    throw new ApiError(message || (data ? 'Dolphin could not do that (error ' + response.status + ').'
+      : 'Cannot reach Dolphin. Check that the API is running.'), response.status)
   }
   return data
 }
 
+// crypto.randomUUID only exists on https or localhost; the app is also opened over plain
+// http from other computers on the ship network, where getRandomValues still works.
+function shortId(){
+  return Array.from(crypto.getRandomValues(new Uint8Array(4)), b => b.toString(16).padStart(2,'0')).join('')
+}
+
 export function example():RecordView {
   return {version:0, config:{
-    id:'training_'+crypto.randomUUID().slice(0,8), name:'Engine room inspection training',
+    id:'training_'+shortId(), name:'Engine room inspection training',
     purpose:'Train junior engineers on engine room inspections with quizzes',
     roles_allowed:['crew','officer'], knowledge_tags:['engine_room','inspection','training'],
     risk_tier:'low', status:'draft', rule_sets:[],
