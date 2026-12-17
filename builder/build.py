@@ -106,6 +106,31 @@ def reply_schema(questions_left: int, rule_set_ids: list[str], tags: list[str]) 
     return {"type": "object", "additionalProperties": False, "required": list(props), "properties": props}
 
 
+EXAMPLE_CONFIG = ROOT / "configs" / "ese_entry_m1.yaml"   # hand-written and reviewed; passes validate_config
+
+
+def worked_example() -> str:
+    """The reviewed enclosed space entry agent as compact JSON, in the same shape as a draft.
+    On the Kaggle runs both models drafted enclosed space agents but could not wire the permit
+    rule checks and escalation from the rules alone; a complete example fixes the pattern."""
+    cfg = yaml.safe_load(EXAMPLE_CONFIG.read_text(encoding="utf-8"))
+    return json.dumps({k: cfg[k] for k in ("name", "roles_allowed", "knowledge_tags", "steps")},
+                      separators=(",", ":"))
+
+
+def _tidy(draft: dict) -> dict:
+    """Plumbing only: a 'next' or 'on_timeout' written as the text "null" means no next step.
+    Nothing here touches safety settings; validate_config still checks the result."""
+    def none_if_null(v):
+        return None if isinstance(v, str) and v.strip().lower() in ("null", "none", "") else v
+    for step in draft.get("steps") or []:
+        if isinstance(step, dict):
+            step["next"] = none_if_null(step.get("next"))
+            if isinstance(step.get("wait"), dict):
+                step["wait"]["on_timeout"] = none_if_null(step["wait"].get("on_timeout"))
+    return draft
+
+
 def _policy_notes() -> dict[str, str]:
     """What each approval policy needs from the other steps, so the model gets it right the
     first time instead of learning it from a failed draft."""
@@ -160,6 +185,11 @@ def build_prompt(request: str, answers: dict[str, str], questions_left: int,
         "Rule sets:\n" + json.dumps(sets, indent=1),
         "Approval policies:\n" + json.dumps(policies, indent=1),
         "Document tags: " + ", ".join(tags),
+        "Worked example: a complete, reviewed enclosed space entry agent. When a request needs gas "
+        "readings, permits, approvals or escalation, follow its pattern (readings -> rule_check -> "
+        "escalate on fail; the permit rule_checks around the authorising approval; 'next' ids that "
+        "exist) and adapt the steps to the request. Use only the parts a request needs:\n"
+        + worked_example(),
         f"Request: {request}",
         ("Answers to your earlier questions:\n" + "\n".join(f"- {k}: {v}" for k, v in answers.items()))
         if answers else "",
@@ -247,7 +277,7 @@ def build_agent(request: str, answers: dict[str, str] | None = None, *,
             errors = ["agent: send a draft agent (or questions, or cannot_build)"]
             continue
         try:
-            config = assemble(draft, request)
+            config = assemble(_tidy(draft), request)
         except (ValidationError, KeyError, TypeError) as exc:
             errors = [f"agent: {exc}"]
             continue
