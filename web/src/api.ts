@@ -5,6 +5,8 @@ export type Agent = Omit<Summary,'version'> & {
   purpose:string, roles_allowed:string[], knowledge_tags:string[], rule_sets:string[], steps:Step[]
 }
 export type RecordView = {config:Agent, version:number}
+export type Question = {id:string, text:string}
+export type BuildResult = {config:Agent | null, questions:Question[], errors:string[]}
 
 export async function request<T>(path:string, token = '', body?:unknown, method = body ? 'POST' : 'GET'):Promise<T> {
   const response = await fetch('/api' + path, {
