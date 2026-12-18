@@ -28,10 +28,10 @@ def test_build_is_audited(monkeypatch):
     assert audit[0].payload["request"] == "enclosed space entry agent"
 
 
-def test_crew_cannot_build(monkeypatch):
-    client, audit = client_as(monkeypatch, ["crew"])
+def test_crew_can_build(monkeypatch):
+    client, audit = client_as(monkeypatch, ["crew"])       # anyone on board can build (2026-12-18)
     try:
-        assert client.post("/builds", json={"request": "x"}).status_code == 403
+        assert client.post("/builds", json={"request": "x"}).status_code == 200
     finally:
         main.app.dependency_overrides.clear()
-    assert audit == []
+    assert len(audit) == 1 and audit[0].action == "build"

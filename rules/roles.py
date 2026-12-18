@@ -42,6 +42,7 @@ class RoleSettings(BaseModel):
     status: Literal["draft", "approved"]
     approved_by: str | None
     roles: list[str]
+    agents_need_approval: bool = True    # False: saved agents are usable straight away
     approvals: dict[str, ApprovalPolicy]
 
     @model_validator(mode="after")
@@ -61,6 +62,11 @@ class NoApprovers(LookupError):
 @lru_cache
 def load_role_settings(path: Path = ROLES_FILE) -> RoleSettings:
     return RoleSettings.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+
+
+def publish_needs_approval(settings: RoleSettings | None = None) -> bool:
+    """True if safety-critical agents wait for the agent_publish approvers before anyone runs them."""
+    return (settings or load_role_settings()).agents_need_approval
 
 
 def approvers_for(policy: str, space_type: str | None = None,
