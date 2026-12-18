@@ -31,7 +31,7 @@ from contracts.interfaces import LLMProvider
 from contracts.models import AgentConfig, BuildResult, Question
 from rules.registry import list_rule_sets
 from rules.risk import classify_request
-from rules.roles import load_role_settings
+from rules.roles import load_role_settings, publish_needs_approval
 
 ROOT = Path(__file__).resolve().parents[1]
 MAX_QUESTIONS = 3        # plan M2: a valid agent after at most 3 clarifying questions
@@ -154,7 +154,7 @@ def assemble(draft: dict, request: str) -> AgentConfig:
         knowledge_tags=list(dict.fromkeys([*draft.get("knowledge_tags", []), *step_tags])),
         rule_sets=used_sets,
         risk_tier="safety_critical" if critical else "low",
-        status="awaiting_approval" if critical else "published",
+        status="awaiting_approval" if critical and publish_needs_approval() else "published",
         steps=steps)
 
 
