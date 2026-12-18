@@ -189,3 +189,17 @@ def test_template_is_fixed_and_filled():
     doc = out.output["document"]
     assert doc.startswith("# Gas test record") and "SAMPLE, not a company SMS" in doc
     assert "**O2**: 20.9" in doc and "_not completed_" in doc
+
+
+def test_every_template_id_has_a_file_that_fills():
+    from blocks.specs import TEMPLATE_IDS
+    for tid in TEMPLATE_IDS:
+        out = TemplateBlock().run({"template_id": tid, "fields_from": ["check"]},
+                                  state(outputs={"check": {"ticked": ["seals"]}}))
+        assert "SAMPLE" in out.output["document"] and "seals" in out.output["document"], tid
+
+
+def test_inspection_record_for_checks():
+    out = TemplateBlock().run({"template_id": "inspection_record", "fields_from": ["lifeboat"]},
+                              state(outputs={"lifeboat": {"ticked": ["oars"]}}))
+    assert out.output["document"].startswith("# Inspection record")
