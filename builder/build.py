@@ -220,6 +220,20 @@ def assemble(draft: dict, request: str) -> AgentConfig:
         steps=steps)
 
 
+# Jobs our blocks do. A first-try refusal that names one of these is usually the model
+# missing the block (7B refused "galley hygiene checklist" 3/3 on Kaggle, 2026-12-18).
+BLOCK_JOBS = re.compile(r"checklist|\bcheck|inspect|\bround|quiz|\btrain|approv|sign.?off|escalat|alert|"
+                        r"record|report|template|search|document|question", re.I)
+
+
+def _second_look(reason: str) -> str:
+    return (f"\n\nYou said you can't build this: \"{reason}\" But that job is covered: tick-off lists, "
+            "checks and inspections -> checklist; training -> quiz; alerting people -> escalate; "
+            "records and reports -> template; answering from documents -> search_docs. Send a draft "
+            "agent using these blocks. Set cannot_build again only if the main job still needs "
+            "something no block can do.")
+
+
 def _allow_drafts(flag: bool | None) -> bool:
     return flag if flag is not None else os.environ.get("DOLPHIN_ALLOW_DRAFT_RULE_SETS") == "1"
 
@@ -245,20 +259,24 @@ def build_agent(request: str, answers: dict[str, str] | None = None, *,
     prompt = build_prompt(request, answers, questions_left, rule_sets, tags)
     provider = provider or OllamaProvider()
 
-    config, errors = None, []
+    config, errors, second_look = None, [], ""
     for attempt in range(max_retries + 1):
         feedback = ("\n\nYour last draft was invalid. Fix these errors and send the whole draft again "
                     "(cannot_build is not an option now):\n"
-                    + "\n".join(f"- {e}" for e in errors)) if errors else ""
+                    + "\n".join(f"- {e}" for e in errors)) if errors else second_look
         try:
             reply = provider.complete_json(prompt + feedback, schema)
         except LLMError as exc:
             return BuildResult(config=None, questions=[], errors=[f"The builder needs the local model: {exc}"])
 
         if reply.get("cannot_build"):
-            if attempt == 0:
+            reason = str(reply["cannot_build"])
+            if attempt == 0 and BLOCK_JOBS.search(reason):
+                second_look = _second_look(reason)       # ask once more; a second refusal stands
+                continue
+            if attempt == 0 or (second_look and not errors):
                 return BuildResult(config=None, questions=[],
-                                   errors=[f"I can't build this yet: {reply['cannot_build']}"])
+                                   errors=[f"I can't build this yet: {reason}"])
             # It already judged the request buildable; giving up on a correction would hide a
             # fixable draft as "can't build" (14B did this on the Kaggle runs). Count it as a failed try.
             errors = errors or ["agent: send the corrected draft"]

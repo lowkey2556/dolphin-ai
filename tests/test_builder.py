@@ -167,6 +167,27 @@ def test_cannot_build_gives_the_reason():
     assert result.config is None and result.errors == ["I can't build this yet: No block can send orders to suppliers."]
 
 
+def test_refusal_that_names_a_block_gets_a_second_look():
+    # 7B refused "galley hygiene checklist" 3/3 on Kaggle, saying a checklist isn't available
+    llm = FakeProvider([reply(cannot_build="The main job needs a checklist for hygiene tasks."), reply(TRAINING_DRAFT)])
+    result = build_agent(TRAINING_REQUEST, provider=llm)
+    assert result.errors == [] and result.config is not None and len(llm.calls) == 2
+    assert "You said you can't build this" in llm.calls[1][0] and "checklist" in llm.calls[1][0]
+
+
+def test_second_refusal_stands():
+    why = "It needs to check the engine sensors live and shut the generator down."
+    llm = FakeProvider([reply(cannot_build=why), reply(cannot_build=why)])
+    result = build_agent("Shut down the generator when it overheats", provider=llm)
+    assert result.config is None and result.errors == [f"I can't build this yet: {why}"] and len(llm.calls) == 2
+
+
+def test_real_refusal_is_not_asked_again():
+    llm = FakeProvider([reply(cannot_build="No block can send orders to suppliers.")])
+    build_agent("Order spare parts from the supplier", provider=llm)
+    assert len(llm.calls) == 1
+
+
 def test_model_writes_questions_and_draft_before_cannot_build():
     # the model fills keys in schema order; "cannot_build" first made small models give up
     assert list(schema()["properties"]) == ["questions", "agent", "cannot_build"]

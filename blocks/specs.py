@@ -17,7 +17,7 @@ TAG = {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}
 RULE_SET_ID = {"type": "string", "pattern": "^[a-z][a-z0-9_]*_v[0-9]+$"}
 
 # Fixed report templates; the template block can only use one of these.
-TEMPLATE_IDS = ["ese_entry_permit", "gas_test_record", "training_record", "run_summary"]
+TEMPLATE_IDS = ["ese_entry_permit", "gas_test_record", "inspection_record", "training_record", "run_summary"]
 
 ASK_INPUTS = BlockSpec(
     type="ask_inputs",
@@ -250,10 +250,12 @@ ESCALATE = BlockSpec(
 TEMPLATE = BlockSpec(
     type="template",
     description=(
-        "Fill a fixed report template with results from earlier steps, such as the "
-        "entry permit record, the gas test record, a training record or a run "
-        "summary. The wording of the template is fixed; only the collected values "
-        "are filled in. Works offline."
+        "Fill a fixed report template with results from earlier steps. Pick the template "
+        "that matches the job: inspection_record for inspections, checks and rounds; "
+        "training_record for training and quizzes; gas_test_record only for gas tests; "
+        "ese_entry_permit only for enclosed space entry permits; run_summary for anything "
+        "else. The wording of the template is fixed; only the collected values are filled "
+        "in. Works offline."
     ),
     settings_schema={
         "$schema": SCHEMA,
