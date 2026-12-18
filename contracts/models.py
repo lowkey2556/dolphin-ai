@@ -104,7 +104,8 @@ class RuleCheckResult(BaseModel):
 
 
 class AuditEvent(BaseModel):
-    action: Literal["build", "edit", "approve", "reject", "publish", "run_step", "login"]
+    action: Literal["build", "edit", "approve", "reject", "publish", "run_step", "login",
+                    "pin_set", "role_change"]
     run_id: str | None = None   # None for builds, edits, approvals and logins
     user_id: str
     agent_id: str

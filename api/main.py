@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import yaml
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from api.deps import current_user, require_roles
@@ -17,8 +17,11 @@ from contracts.models import AgentConfig, AuditEvent, BlockSpec, BuildResult, Ru
 from runtime.runner import GraphRuntime
 from records.agents import create_agent, get_agent, list_agents, update_agent
 from records.audit import append_audit, read_audit, verify_chain, write_audit
-from records.auth import AuthError, User, authenticate, create_token
+from records.approval_log import ACTIONS as APPROVAL_ACTIONS, Origin, append_approval, read_approval_log
+from records.auth import AuthError, User, authenticate, create_token, find_user, set_roles
 from records.db import connect
+from records.second_factor import (Proof, SecondFactorError, check_pin_format, clear_pin, is_senior, set_pin,
+                                   verify as verify_second_factor)
 from rules.registry import list_rule_sets
 from rules.roles import approvers_for, load_role_settings
 from stubs.runner import run_stub
@@ -26,6 +29,7 @@ from stubs.runner import run_stub
 CONFIGS = Path(__file__).resolve().parents[1] / "configs"
 SUPERVISORS = ("officer", "master", "admin")
 PREVIEW_ROLES = ("builder", "officer", "master", "admin")   # may run draft configs
+LOG_READERS = ("master", "admin")                          # may read the approval log
 
 
 @asynccontextmanager
@@ -112,6 +116,105 @@ def me(user: User = Depends(current_user)) -> User:
     return user
 
 
+# --- second factor (PIN) for senior roles ---
+
+def _origin(request: Request) -> Origin:
+    h = request.headers
+    return Origin(ip=request.client.host if request.client else None, forwarded_for=h.get("x-forwarded-for"),
+                  device_id=h.get("x-device-id"), user_agent=h.get("user-agent"))
+
+
+def _confirm(user: User, pin: str | None) -> tuple[User, str]:
+    """Senior roles confirm with their PIN. Returns the user as the database has them now, and the method used.
+
+    Roles must still match the token: a role removed since login can't be used.
+    """
+    if not is_senior(user.roles):
+        return user, "none"
+    proof = Proof(method="pin", value=pin) if pin else None
+    try:
+        fresh = verify_second_factor(user, proof)
+    except SecondFactorError as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
+    if sorted(fresh.roles) != sorted(user.roles):
+        raise HTTPException(403, "your roles have changed since you logged in; log in again")
+    return fresh, proof.method
+
+
+class SetPin(BaseModel):
+    password: str           # re-enter the password to set or change the PIN
+    pin: str
+
+
+@app.put("/auth/pin")
+def set_own_pin(body: SetPin, request: Request, user: User = Depends(current_user)) -> dict:
+    """Set or change your own PIN (4 to 8 digits). Needed by officers, masters and admins."""
+    try:
+        authenticate(user.username, body.password)
+    except AuthError as exc:
+        raise HTTPException(403, "wrong password") from exc
+    try:
+        check_pin_format(body.pin)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    with connect() as conn:
+        set_pin(user.id, body.pin, conn)
+        append_audit(conn, AuditEvent(action="pin_set", user_id=str(user.id), agent_id="-", step="pin_set",
+                                      payload={"username": user.username, **_origin(request).model_dump()},
+                                      at=datetime.now(timezone.utc)))
+    return {"ok": True}
+
+
+# --- users: role changes (admin, with PIN) ---
+
+class RoleChange(BaseModel):
+    roles: list[str]
+    pin: str | None = None
+    reason: str = ""
+
+
+@app.put("/users/{username}/roles")
+def change_roles(username: str, body: RoleChange, request: Request,
+                 user: User = Depends(require_roles("admin"))) -> dict:
+    """Replace a user's roles. Takes effect at their next login."""
+    if username == user.username:
+        raise HTTPException(403, "nobody changes their own roles")
+    user, factor = _confirm(user, body.pin)
+    with connect() as conn:
+        try:
+            changed = set_roles(conn, username, body.roles)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        if changed is None:
+            raise HTTPException(404, f"no user '{username}'")
+        target, before = changed
+        detail = {"before": before, "after": body.roles, "reason": body.reason}
+        append_approval(conn, "role_change", username, user, factor, _origin(request), detail)
+        append_audit(conn, AuditEvent(action="role_change", user_id=str(user.id), agent_id="-",
+                                      step="role_change", payload={"username": username, **detail},
+                                      at=datetime.now(timezone.utc)))
+    return {"username": username, "roles": target.roles}
+
+
+class PinReset(BaseModel):
+    pin: str | None = None      # the admin's own PIN
+    reason: str = ""
+
+
+@app.post("/users/{username}/pin/reset")
+def reset_pin(username: str, body: PinReset, request: Request,
+              user: User = Depends(require_roles("admin"))) -> dict:
+    """Clear someone's forgotten or locked PIN; they set a new one with PUT /auth/pin."""
+    user, factor = _confirm(user, body.pin)
+    with connect() as conn:
+        target = find_user(conn, username)
+        if target is None:
+            raise HTTPException(404, f"no user '{username}'")
+        clear_pin(target.id, conn)
+        append_approval(conn, "pin_reset", username, user, factor, _origin(request), {"reason": body.reason})
+    return {"username": username, "pin": "cleared"}
+
+
 # --- search ---
 
 @app.get("/search", response_model=list[SearchResult])
@@ -162,7 +265,8 @@ def get_run(run_id: str, user: User = Depends(current_user)) -> dict:
 
 
 @app.post("/runs/{run_id}/events")
-def send_event(run_id: str, event: dict, user: User = Depends(current_user)) -> dict:
+def send_event(run_id: str, event: dict, request: Request, user: User = Depends(current_user)) -> dict:
+    pin = event.pop("pin", None)          # never stored: not in the run, the audit or the log
     run = _get_run(run_id)
     if run.current is None:
         raise HTTPException(409, f"run is {run.status}")
@@ -182,10 +286,38 @@ def send_event(run_id: str, event: dict, user: User = Depends(current_user)) -> 
             raise HTTPException(403, "someone else must answer this escalation, not the person running the agent")
     elif step.block != "approval" and not owner:
         raise HTTPException(403, "only the person running the agent can enter this step")
+    # Acknowledging an escalation and deciding a permit are confirmed decisions:
+    # senior roles enter their PIN, and each one goes in the approval log.
+    if run.status == "waiting_event" and step.wait and step.wait.for_event == "escalation_ack" \
+            and event.get("ack") is True and not event.get("timeout"):
+        decision = "escalation_ack"
+    elif run.status == "waiting_input" and step.block == "approval" and "decision" in event:
+        decision = "permit"
+    else:
+        decision = None
+    factor = "none"
+    if decision:
+        user, factor = _confirm(user, pin)
     # "by" always comes from the token; a client-supplied "by" is overwritten.
     event = {**event, "by": {"user_id": str(user.id), "username": user.username, "roles": user.roles}}
+    seen = len(run.history)
+    origin = _origin(request)
+
+    def log(conn, after) -> None:
+        detail = {"agent_id": run.config.id, "step": step.id}
+        if decision == "escalation_ack":
+            alert = (run.outputs.get(step.id) or {}).get("alert", {})
+            append_approval(conn, "escalation_ack", run.run_id, user, factor, origin,
+                            {**detail, "message": alert.get("message"), "to_roles": alert.get("to_roles")})
+        elif decision == "permit":
+            for entry in after.history[seen:]:
+                if entry["step"] == step.id and entry["outcome"] in ("pass", "fail"):
+                    out = after.outputs.get(step.id, {})
+                    append_approval(conn, "permit_approve" if out.get("approved") else "permit_reject",
+                                    run.run_id, user, factor, origin,
+                                    {**detail, "subject": out.get("subject"), "comment": out.get("comment", "")})
     try:
-        return runtime.send(run, event).view()
+        return runtime.send(run, event, also=log if decision else None).view()
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
 
@@ -304,13 +436,15 @@ class Decision(BaseModel):
     version: int            # the version the approver reviewed
     approve: bool
     note: str = ""
+    pin: str | None = None  # senior roles confirm with their PIN
 
 
 @app.post("/agents/{agent_id}/approve")
-def approve_agent(agent_id: str, body: Decision, user: User = Depends(current_user)) -> dict:
+def approve_agent(agent_id: str, body: Decision, request: Request, user: User = Depends(current_user)) -> dict:
     """Approve or reject a safety-critical agent (company setting agent_publish)."""
     if not set(user.roles) & set(approvers_for("agent_publish")):
         raise HTTPException(403, f"only {approvers_for('agent_publish')} can approve agents")
+    user, factor = _confirm(user, body.pin)
     with connect() as conn:
         row = _saved(agent_id, conn, for_update=True)   # locked: the checks below hold until commit
         if row["version"] != body.version:
@@ -325,6 +459,9 @@ def approve_agent(agent_id: str, body: Decision, user: User = Depends(current_us
             raise HTTPException(409, f"'{agent_id}' changed since version {body.version}; review it again")
         _audit_agent(conn, "approve" if body.approve else "reject", user, config, new,
                      reviewed_version=body.version, note=body.note)
+        append_approval(conn, "agent_approve" if body.approve else "agent_reject", agent_id, user, factor,
+                        _origin(request), {"reviewed_version": body.version, "new_version": new,
+                                           "risk_tier": config.risk_tier, "note": body.note})
         if body.approve:
             _audit_agent(conn, "publish", user, config, new)
     return {"id": agent_id, "version": new, "status": config.status}
@@ -336,6 +473,16 @@ def approve_agent(agent_id: str, body: Decision, user: User = Depends(current_us
 def audit(run_id: str | None = None, action: str | None = None,
           user: User = Depends(require_roles(*SUPERVISORS))) -> list[dict]:
     return read_audit(run_id, action)
+
+
+@app.get("/approval-log")
+def approval_log(action: str | None = None, target: str | None = None, username: str | None = None,
+                 limit: int = Query(default=200, ge=1, le=1000),
+                 user: User = Depends(require_roles(*LOG_READERS))) -> list[dict]:
+    """Approvals, rejections, escalation acknowledgements and role changes, newest first."""
+    if action is not None and action not in APPROVAL_ACTIONS:
+        raise HTTPException(422, f"action is one of {list(APPROVAL_ACTIONS)}")
+    return read_approval_log(action, target, username, limit)
 
 
 @app.get("/approval-policies")

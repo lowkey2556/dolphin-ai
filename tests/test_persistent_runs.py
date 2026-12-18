@@ -42,11 +42,11 @@ def test_kill_api_during_wait(db):
 
     path = "/runs/" + run["run_id"]
     # someone other than the person running the agent answers the escalation
-    other = {"Authorization": "Bearer " + create_token(create_user("officer2", "test-password", ["officer"]))}
+    other = {"Authorization": "Bearer " + create_token(create_user("officer2", "test-password", ["officer"], pin="2468"))}
     with TestClient(app, headers=headers) as client:
         assert client.get(path).json() == run
         assert client.post(path + "/events", json={}, headers=other).status_code == 409
-        resumed = client.post(path + "/events", json={"ack": True}, headers=other).raise_for_status().json()
+        resumed = client.post(path + "/events", json={"ack": True, "pin": "2468"}, headers=other).raise_for_status().json()
         assert resumed["current_step"] == "gas_readings"
         assert resumed["history"] == run["history"]
     assert [e["step"] for e in read_audit(run["run_id"])].count("run_started") == 1
