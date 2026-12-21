@@ -1,39 +1,19 @@
-// Small line icons (24x24, stroke = currentColor), so the app needs no icon package or network.
-const paths:Record<string,string> = {
-  engine:'M4 9h3V6h6v3h2l2-2h3v10h-3l-2-2h-2v3H7v-3H4zM2 11v4M10 6V4h-2',
-  lifeboat:'M3 14h18l-2 5H5zM6 14V9h12v5M9 9V6h6v3M2 21c2 0 2-1 4-1s2 1 4 1 2-1 4-1 2 1 4 1 2-1 4-1',
-  fire:'M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z',
-  galley:'M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 0-3 3-3 6s1 4 3 4v8',
-  space:'M4 20V8l8-5 8 5v12zM9 20v-6h6v6M12 8v2',
-  quiz:'M4 5h16v11H8l-4 4zM9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.4M12 15h.01',
-  clipboard:'M9 4h6v3H9zM7 5H5v16h14V5h-2M8 12l2 2 5-5',
-  plus:'M12 5v14M5 12h14',
-  history:'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 3',
-  gear:'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6',
-  back:'M15 18l-6-6 6-6',
-  arrow:'M5 12h14M13 6l6 6-6 6',
-  search:'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5',
-  send:'M4 12l16-8-6 16-2-7z',
-  bell:'M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 21h4',
-  check:'M5 12l5 5 9-10',
-  cross:'M6 6l12 12M18 6L6 18',
-  alert:'M12 3l10 18H2zM12 10v5M12 18h.01',
-  doc:'M6 2h9l5 5v15H6zM14 2v6h6M9 13h6M9 17h6',
-  download:'M12 4v12M6 11l6 6 6-6M4 20h16',
-  print:'M7 8V3h10v5M6 18H4v-8h16v8h-2M7 14h10v7H7z',
-  logout:'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
-  info:'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 11v6M12 7h.01',
-  shield:'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
-  chat:'M4 5h16v11H9l-5 4z',
-  book:'M4 4h7a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4zM20 4h-5a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h5z',
-  user:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
-  play:'M7 4l13 8-13 8z',
-  copy:'M8 8h12v12H8zM4 16V4h12',
+// Symbols come from Lucide (lucide.dev, ISC licence). They are bundled into the app, so no network is needed.
+import {AlertTriangle, ArrowRight, Bell, BookOpen, Check, ChevronLeft, ClipboardCheck, Cog, Copy, Download, FileText, Flame,
+  History, Info, LifeBuoy, LogOut, MessageCircleQuestion, MessageSquare, Play, Plus, Printer, Search, Send, ShieldCheck,
+  SlidersHorizontal, User, Utensils, Warehouse, X, type LucideIcon} from 'lucide-react'
+
+const icons:Record<string,LucideIcon> = {
+  engine:Cog, lifeboat:LifeBuoy, fire:Flame, galley:Utensils, space:Warehouse, quiz:MessageCircleQuestion,
+  clipboard:ClipboardCheck, plus:Plus, history:History, gear:SlidersHorizontal, back:ChevronLeft, arrow:ArrowRight,
+  search:Search, send:Send, bell:Bell, check:Check, cross:X, alert:AlertTriangle, doc:FileText, download:Download,
+  print:Printer, logout:LogOut, info:Info, shield:ShieldCheck, chat:MessageSquare, book:BookOpen, user:User,
+  play:Play, copy:Copy,
 }
 
 export function Icon({name,size=20,className}:{name:string,size?:number,className?:string}){
-  return <svg className={'icon '+(className??'')} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name] ?? paths.clipboard}/></svg>
+  const Symbol = icons[name] ?? ClipboardCheck
+  return <Symbol className={'icon '+(className??'')} size={size} strokeWidth={1.8} aria-hidden="true"/>
 }
 
 /** An icon for an agent, picked from words in its name or purpose. */

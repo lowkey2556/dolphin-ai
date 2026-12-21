@@ -2,7 +2,21 @@
   "name": "dolphin-web",
   "private": true,
   "type": "module",
-  "scripts": { "dev": "vite", "build": "tsc && vite build", "test:e2e": "node --test tests/*.test.mjs" },
-  "dependencies": { "react": "^19.2.0", "react-dom": "^19.2.0" },
-  "devDependencies": { "@types/react": "^19", "@types/react-dom": "^19", "playwright": "~1.63.0", "typescript": "^5.9", "vite": "^7.3" }
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "test:e2e": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "lucide-react": "^1.94.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "playwright": "~1.63.0",
+    "typescript": "^5.9",
+    "vite": "^7.3"
+  }
 }
