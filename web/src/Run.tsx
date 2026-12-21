@@ -1,3 +1,4 @@
+import {Icon} from './icons'
 import {isSenior, openDocument, type Citation, type Field, type HistoryEntry, type RunView, type Session} from './api'
 
 export const label = (text:string) => text.replaceAll('_',' ')
@@ -16,7 +17,7 @@ export function download(text:string, name:string){
 /** A citation that opens the quoted PDF at its page. */
 export function Cite({c,token}:{c:Citation,token:string}){
   return <cite><button type="button" className="cite-link" title="Open the document at this page"
-    onClick={()=>void openDocument(token,c.doc_id,c.page)}>{c.doc_id} §{c.section}{c.page?' · p.'+c.page:''} ↗</button></cite>
+    onClick={()=>void openDocument(token,c.doc_id,c.page)}><Icon name="doc" size={13}/>{c.doc_id} §{c.section}{c.page?' · p.'+c.page:''} — open PDF</button></cite>
 }
 
 export function Done({entry,output,token}:{entry:HistoryEntry,output:any,token:string}){

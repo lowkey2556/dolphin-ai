@@ -229,7 +229,7 @@ mark{background:var(--blue-l);color:var(--blue-d);border-radius:20px;padding:2px
 .topbar .brand span:last-child,.login .brand>span:last-child{font-weight:700}
 
 /* links to the approved PDFs */
-.cite-link{background:none;color:var(--blue-d);padding:0;font:inherit;font-weight:700}
+.cite-link{background:none;color:var(--blue-d);padding:0;font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:2px;gap:4px}
 .cite-link:hover{text-decoration:underline;filter:none}
 .doc-link{width:100%;background:none;color:var(--ink);border-radius:0;font-weight:400;text-align:left;justify-content:flex-start}
 .doc-link:hover{background:#f6faff;filter:none}
