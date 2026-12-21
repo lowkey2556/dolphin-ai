@@ -1,0 +1,86 @@
+{
+ "schema_version": "1.0",
+ "id": "engine_room_safety_training_quiz",
+ "name": "Engine room safety training quiz",
+ "purpose": "Training quiz on engine room safety for new crew",
+ "roles_allowed": [
+  "crew",
+  "officer"
+ ],
+ "knowledge_tags": [
+  "engine_room",
+  "permit",
+  "rescue"
+ ],
+ "rule_sets": [],
+ "risk_tier": "safety_critical",
+ "status": "draft",
+ "steps": [
+  {
+   "id": "quiz_start",
+   "block": "quiz",
+   "settings": {
+    "title": "Engine room safety training quiz",
+    "source": "from_docs",
+    "tags": [
+     "engine_room",
+     "permit",
+     "rescue"
+    ],
+    "questions": [
+     {
+      "text": "What is the first step in preparing to enter an engine room enclosed space according to the company's procedures?",
+      "choices": [
+       "Ventilate the space",
+       "Assess the risk",
+       "Isolate the power supply",
+       "Check the atmosphere"
+      ],
+      "answer_index": 1,
+      "explanation": "According to the company's procedures, the first step is to assess the risk."
+     },
+     {
+      "text": "Which of the following is NOT a required piece of equipment for entering an engine room enclosed space?",
+      "choices": [
+       "Gas detector",
+       "Rescue breathing apparatus",
+       "Hard hat",
+       "Safety harness"
+      ],
+      "answer_index": 2,
+      "explanation": "A hard hat is not a required piece of equipment for entering an engine room enclosed space."
+     },
+     {
+      "text": "What is the maximum time a permit for entering an engine room enclosed space should be valid according to the company's rules?",
+      "choices": [
+       "8 hours",
+       "12 hours",
+       "24 hours",
+       "48 hours"
+      ],
+      "answer_index": 0,
+      "explanation": "According to the company's rules, a permit for entering an engine room enclosed space should be valid for a maximum of 8 hours."
+     }
+    ],
+    "pass_mark_percent": 80
+   },
+   "next": {
+    "pass": "quiz_end",
+    "fail": "quiz_start"
+   },
+   "wait": null
+  },
+  {
+   "id": "quiz_end",
+   "block": "template",
+   "settings": {
+    "template_id": "training_record",
+    "fields_from": [
+     "quiz_start"
+    ]
+   },
+   "next": null,
+   "wait": null
+  }
+ ]
+}

@@ -13,6 +13,7 @@ import urllib.request
 
 DEFAULT_URL = "http://localhost:11434"
 DEFAULT_MODEL = "qwen2.5:7b"
+NUM_CTX = 8192
 
 
 class LLMError(RuntimeError):
@@ -28,7 +29,10 @@ class OllamaProvider:
     def complete_json(self, prompt: str, schema: dict) -> dict:
         body = {"model": self.model, "stream": False, "format": schema,
                 "messages": [{"role": "user", "content": prompt}],
-                "options": {"temperature": 0}}
+                # num_ctx: Ollama's default context is 4096 tokens on smaller GPUs and it trims
+                # silently. The builder prompt with its worked example is about 4000 tokens and a
+                # full draft about 2000 more, so 8192 leaves room. Qwen2.5 supports 32k.
+                "options": {"temperature": 0, "num_ctx": NUM_CTX}}
         req = urllib.request.Request(f"{self.url}/api/chat", data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"}, method="POST")
         try:

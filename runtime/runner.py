@@ -3,6 +3,8 @@
 Only committed pauses and terminal results are visible. The config snapshot,
 step counters and audit rows commit together, even across multiple API workers.
 """
+from typing import Callable
+
 from psycopg.types.json import Jsonb
 from pydantic import TypeAdapter
 
@@ -50,7 +52,9 @@ class GraphRuntime:
                 append_audit(conn, event)
         return run
 
-    def send(self, reviewed: Run, event: dict) -> Run:
+    def send(self, reviewed: Run, event: dict,
+             also: Callable[[object, Run], None] | None = None) -> Run:
+        """Apply one event. `also(conn, run)` runs in the same transaction (e.g. the approval log)."""
         if reviewed.status not in ("waiting_input", "waiting_event"):
             raise ValueError(f"run is {reviewed.status}, not waiting")
         with connect() as conn:
@@ -71,4 +75,6 @@ class GraphRuntime:
                          (Jsonb(snapshot.dump_python(run, mode="json")), run.run_id))
             for entry in events:
                 append_audit(conn, entry)
+            if also is not None:
+                also(conn, run)
         return run

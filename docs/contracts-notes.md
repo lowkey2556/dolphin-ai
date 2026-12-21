@@ -4,7 +4,7 @@ Person A proposed these 10 changes to the build plan's "Day-one contracts". Pers
 
 | # | Where | Change | Why |
 | --- | --- | --- | --- |
-| 1 | `AuditEvent` | `run_id: str \| None = None`; new required `action`: `build`, `edit`, `approve`, `reject`, `publish`, `run_step` or `login`. | Builds, edits, approvals and logins have no run. The audit log stores `action` and covers it in the hash chain. `GET /audit?action=login` filters by it. |
+| 1 | `AuditEvent` | `run_id: str \| None = None`; new required `action`: `build`, `edit`, `approve`, `reject`, `publish`, `run_step`, `login`, `pin_set` or `role_change`. | Builds, edits, approvals and logins have no run. The audit log stores `action` and covers it in the hash chain. `GET /audit?action=login` filters by it. |
 | 2 | `AuditEvent.at` | Must be timezone-aware (a naive datetime is refused); stored as UTC. | Ship and shore clocks must not mix. |
 | 3 | `Block.run()` | `Block`, `RunState` and `BlockOutcome` moved from `blocks/base.py` to `contracts/` unchanged: `run(settings, state) -> BlockOutcome`, outcome `pass`, `fail`, `done` or `waiting`. | Person B's runtime calls it. The runtime pauses the run on `waiting` and passes the resume event in `state.event`. Loop counts and timeouts stay in the runtime. |
 | 4 | `Step.next` | `str \| dict[Literal["pass","fail"], str] \| None`. | Only `pass` and `fail` keys are meaningful. |

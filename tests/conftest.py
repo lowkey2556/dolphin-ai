@@ -26,3 +26,12 @@ def db(monkeypatch):
     yield schema
     with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
         conn.execute(f'DROP SCHEMA "{schema}" CASCADE')
+
+
+@pytest.fixture
+def approval_on(monkeypatch):
+    """Company setting agents_need_approval switched on: safety-critical agents wait for the master."""
+    import rules.roles
+
+    on = rules.roles.load_role_settings().model_copy(update={"agents_need_approval": True})
+    monkeypatch.setattr(rules.roles, "load_role_settings", lambda *a, **k: on)

@@ -17,5 +17,5 @@ USERS = Path(__file__).resolve().parents[1] / "configs" / "dev_users.yaml"
 if __name__ == "__main__":
     init_db()
     for u in yaml.safe_load(USERS.read_text(encoding="utf-8"))["users"]:
-        user = create_user(u["username"], u["password"], u["roles"])
+        user = create_user(u["username"], u["password"], u["roles"], pin=u.get("pin"))
         print(f"seeded {user.username} {user.roles}")

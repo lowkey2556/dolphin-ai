@@ -7,6 +7,9 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY tsconfig.json vite.config.js index.html ./
 COPY src src
+# DEV/DEMO ONLY: VITE_DEMO=1 shows the test logins on the sign-in screen. Build ship images with VITE_DEMO=0.
+ARG VITE_DEMO=0
+ENV VITE_DEMO=$VITE_DEMO
 RUN npm run build
 
 FROM nginx:1.27-alpine

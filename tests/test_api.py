@@ -9,12 +9,13 @@ from contracts.models import Citation, SearchResult
 from records.auth import create_user
 
 USERS = {"crew1": ["crew"], "off1": ["officer"], "master1": ["master", "officer"], "admin1": ["admin"]}
+PIN = "2468"
 
 
 @pytest.fixture
 def client(db, monkeypatch):
     for name, roles in USERS.items():
-        create_user(name, f"pw-{name}-123", roles)
+        create_user(name, f"pw-{name}-123", roles, pin=PIN)
     fake = SearchDocs(search_fn=lambda q, t, k: [SearchResult(
         text="t", score=1, citation=Citation(doc_id="SMS-ESE-03", section="3.2", page=1, quote="q"))])
     monkeypatch.setitem(main.runtime.blocks, "search_docs", fake)
@@ -61,7 +62,7 @@ def test_run_roles_and_audit(client):
     # H2S 3 ppm is above the 2.5 ppm entry limit -> NO-GO and escalation
     assert v["current_step"] == "escalate_officer" and v["status"] == "waiting_event"
     assert client.post(f"/runs/{rid}/events", json={"ack": True}, headers=crew).status_code == 403
-    v = send({"ack": True, "by": {"user_id": "999", "roles": ["admin"]}}, who=master)
+    v = send({"ack": True, "pin": PIN, "by": {"user_id": "999", "roles": ["admin"]}}, who=master)
     assert v["current_step"] == "gas_readings"
 
     events = client.get(f"/audit?run_id={rid}", headers=master).json()
@@ -95,4 +96,4 @@ def test_crew_cannot_acknowledge_their_own_escalation(client, monkeypatch):
     # the escalation goes to the officer: the crew member running the agent can't clear it
     r = client.post(f"/runs/{rid}/events", json={"ack": True}, headers=crew)
     assert r.status_code == 403
-    assert send({"ack": True}, who=off)["current_step"] == "gas_readings"
+    assert send({"ack": True, "pin": PIN}, who=off)["current_step"] == "gas_readings"
