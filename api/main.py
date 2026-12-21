@@ -237,8 +237,9 @@ def start_run(body: StartRun, user: User = Depends(current_user)) -> dict:
     errors = validate_config(config)
     if errors:
         raise HTTPException(422, {"errors": errors})
-    if not set(user.roles) & set(config.roles_allowed):
-        raise HTTPException(403, f"agent is for roles {config.roles_allowed}")
+    # admin may run any agent (to test and support it); approvals inside the run still need the right role and PIN
+    if "admin" not in user.roles and not set(user.roles) & set(config.roles_allowed):
+        raise HTTPException(403, "This agent is for " + ", ".join(r.replace("_", " ") for r in config.roles_allowed) + " only.")
     if config.status != "published" and not _previews(user):
         raise HTTPException(403, f"agent is {config.status}; crew can only run published agents")
     # roles.yaml agent_publish: the master approves a safety-critical agent before anyone uses it.

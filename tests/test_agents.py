@@ -269,3 +269,12 @@ def test_agent_change_and_audit_row_commit_together(client, monkeypatch):
         patch.setattr(main, "append_audit", unavailable)
         client.post("/agents", json=cfg, headers=b)
     assert client.get(f"/agents/{cfg['id']}", headers=b).status_code == 404     # nothing saved without its audit row
+
+
+def test_admin_may_run_any_agent_others_only_their_roles(client):
+    create_user("admin1", "pw-admin1-123", ["admin"], pin=PIN)
+    cfg = assemble(TRAINING_DRAFT, TRAINING_REQUEST).model_dump() | {"roles_allowed": ["crew"]}
+    aid = client.post("/agents", json=cfg, headers=token(client, "builder1")).json()["id"]
+    r = client.post("/runs", json={"config_id": aid}, headers=token(client, "master1"))
+    assert r.status_code == 403 and "for crew only" in r.text
+    assert client.post("/runs", json={"config_id": aid}, headers=token(client, "admin1")).status_code == 200
