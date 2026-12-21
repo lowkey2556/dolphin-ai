@@ -22,6 +22,8 @@ services:
       EMBED_MODEL: intfloat/multilingual-e5-base
       RERANK_MODEL: BAAI/bge-reranker-base
       WARM_UP_MODELS: "1"                     # load search models at startup, not on the first search
+      DOLPHIN_OLLAMA_URL: http://host.docker.internal:11434   # Ollama runs on the host computer
+    extra_hosts: ["host.docker.internal:host-gateway"]
     ports: ["8000:8000"]
     volumes:
       - ./docs/samples:/app/docs/samples:ro   # source documents

@@ -4,7 +4,8 @@ The five small agents were drafted by the builder (Qwen2.5 7B on a Kaggle GPU)
 from plain-language requests and checked by the same validator as every save;
 enclosed_space_entry is the hand-written reference agent. Each is saved with
 the status the company setting gives (published unless agents_need_approval).
-Run:  python scripts/load_demo_agents.py [--replace]
+Run:  python scripts/load_demo_agents.py [--replace] [--clear-runs]
+--clear-runs deletes saved runs (run_checkpoints) for a clean demo; the audit log keeps every row.
 """
 
 import json
@@ -20,8 +21,11 @@ from rules.roles import publish_needs_approval
 AGENTS = Path(__file__).resolve().parents[1] / "demo" / "agents"
 
 
-def main(replace: bool) -> None:
+def main(replace: bool, clear_runs: bool = False) -> None:
     init_db()
+    if clear_runs:
+        with connect() as conn:
+            print(f"cleared {conn.execute('DELETE FROM run_checkpoints').rowcount} runs")
     for path in sorted(AGENTS.glob("*.json")):
         config = AgentConfig.model_validate(json.loads(path.read_text(encoding="utf-8")))
         waits = config.risk_tier == "safety_critical" and publish_needs_approval()
@@ -38,4 +42,4 @@ def main(replace: bool) -> None:
 
 
 if __name__ == "__main__":
-    main("--replace" in sys.argv)
+    main("--replace" in sys.argv, "--clear-runs" in sys.argv)

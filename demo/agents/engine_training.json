@@ -61,9 +61,13 @@
       "answer_index": 0,
       "explanation": "According to the company's rules, a permit for entering an engine room enclosed space should be valid for a maximum of 8 hours."
      }
-    ]
+    ],
+    "pass_mark_percent": 80
    },
-   "next": "quiz_end",
+   "next": {
+    "pass": "quiz_end",
+    "fail": "quiz_start"
+   },
    "wait": null
   },
   {

@@ -58,7 +58,7 @@ export type Prompt = {kind?:'input'|'wait', step?:string, block?:string, for_eve
   fields?:Field[], errors?:string[], title?:string, items?:{id:string,text:string,required?:boolean}[],
   questions?:{text:string,choices:string[]}[], subject?:string, approver_roles?:string[], shown?:Record<string,unknown>}
 export type RunView = {run_id:string, agent_id:string, status:string, current_step:string | null, message:string,
-  prompt:Prompt, history:HistoryEntry[], outputs:Record<string,any>}
+  prompt:Prompt, history:HistoryEntry[], outputs:Record<string,any>, yours:boolean, agent_name:string}
 export type RunItem = {run_id:string, agent_id:string, agent_name:string, status:string, current_step:string | null,
   message:string, owner:string | null, started_at:string | null}
 export type RunLists = {mine:RunItem[], for_me:RunItem[]}

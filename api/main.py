@@ -247,7 +247,12 @@ def start_run(body: StartRun, user: User = Depends(current_user)) -> dict:
             and hand_written(body.config_id) is None):
         raise HTTPException(403, f"agent is {config.status}; a safety-critical agent can't be run "
                                  f"until {approvers_for('agent_publish')} approve it")
-    return runtime.start(config, user_id=str(user.id), user_roles=user.roles).view()
+    return _view(runtime.start(config, user_id=str(user.id), user_roles=user.roles), user)
+
+
+def _view(run, user: User) -> dict:
+    """The run as the app shows it; "yours" says whether this user is the one running it."""
+    return {**run.view(), "agent_name": run.config.name, "yours": run.user_id == str(user.id)}
 
 
 def _get_run(run_id: str):
@@ -262,7 +267,7 @@ def get_run(run_id: str, user: User = Depends(current_user)) -> dict:
     run = _get_run(run_id)
     if run.user_id != str(user.id) and not set(user.roles) & set(SUPERVISORS) and not _waits_on(run, user):
         raise HTTPException(403, "not your run")
-    return run.view()
+    return _view(run, user)
 
 
 def _waits_on(run, user: User) -> bool:
@@ -355,7 +360,7 @@ def send_event(run_id: str, event: dict, request: Request, user: User = Depends(
                                     run.run_id, user, factor, origin,
                                     {**detail, "subject": out.get("subject"), "comment": out.get("comment", "")})
     try:
-        return runtime.send(run, event, also=log if decision else None).view()
+        return _view(runtime.send(run, event, also=log if decision else None), user)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
 

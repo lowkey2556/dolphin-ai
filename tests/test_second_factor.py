@@ -249,3 +249,11 @@ def test_runs_list_shows_my_runs_and_what_waits_on_me(client):
     assert client.get(f"/runs/{permit}", headers=chief).status_code == 200
     assert client.get("/runs", headers=crew).json() == {"mine": [], "for_me": []}
     assert client.get(f"/runs/{permit}", headers=crew).status_code == 403
+
+
+def test_run_view_says_whose_run_it_is(client):
+    off, chief = token(client, "off1"), token(client, "chief1")
+    rid = start(client, off, h2s=0)
+    assert client.get(f"/runs/{rid}", headers=off).json()["yours"] is True
+    view = client.get(f"/runs/{rid}", headers=chief).json()
+    assert view["yours"] is False and view["agent_name"].startswith("Enclosed space entry")

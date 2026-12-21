@@ -37,7 +37,7 @@ export function Run({runId,user,back,ended}:{runId:string,user:Session,back:()=>
   const documents = Object.entries(run.outputs).filter(([,o])=>o && typeof o.document==='string')
   return <>
     <button className="link" onClick={back}>← Back</button>
-    <div className="bar"><h1>{label(run.agent_id)}</h1><mark className={'status '+run.status}>{statusText(run.status)}</mark></div>
+    <div className="bar"><h1>{run.agent_name ?? label(run.agent_id)}</h1><mark className={'status '+run.status}>{statusText(run.status)}</mark></div>
     <ol className="timeline">
       {run.history.map((h,i)=><Done key={i} entry={h} output={run.outputs[h.step]}/>)}
       {run.current_step && run.status!=='finished' && run.status!=='stopped' &&
@@ -112,6 +112,8 @@ function Step({run,user,busy,send}:{run:RunView,user:Session,busy:boolean,send:(
         The person running the agent can't acknowledge their own alert.</p>
       {pin}<button disabled={busy}>Acknowledge alert</button></form>
   }
+  if(!run.yours && p.block!=='approval')
+    return <p className="step">Waiting for the person running this agent to do this step.</p>
   if(p.block==='ask_inputs') return <form className="step" onSubmit={submit(f=>({values:Object.fromEntries(
     (p.fields??[]).map(fl=>[fl.name, fl.type==='yes_no' ? f.get(fl.name)==='yes' : String(f.get(fl.name) ?? '')]))}))}>
     {p.errors && <p role="alert">{p.errors.join('\n')}</p>}
@@ -148,7 +150,7 @@ function Step({run,user,busy,send}:{run:RunView,user:Session,busy:boolean,send:(
 }
 
 function Input({field}:{field:Field}){
-  const text = field.label + (field.unit ? ` (${field.unit})` : '')
+  const text = field.label + (field.unit && !field.label.includes(field.unit) ? ` (${field.unit})` : '')
   if(field.type==='choice') return <label>{text}<select name={field.name} required={field.required!==false} defaultValue="">
     <option value="" disabled>Choose…</option>{(field.choices??[]).map(c=><option key={c}>{c}</option>)}</select></label>
   if(field.type==='yes_no') return <label>{text}<select name={field.name} defaultValue="yes">
