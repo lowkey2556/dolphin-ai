@@ -2,7 +2,7 @@
  "schema_version": "1.0",
  "id": "monthly_fire_extinguisher_check",
  "name": "Monthly fire extinguisher check (deck 2)",
- "purpose": "Make an agent for the monthly fire extinguisher check on deck 2",
+ "purpose": "Monthly check of every fire extinguisher on deck 2: pressure, seal, hose and service date",
  "roles_allowed": [
   "crew",
   "officer",

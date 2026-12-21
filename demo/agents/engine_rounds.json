@@ -2,7 +2,7 @@
  "schema_version": "1.0",
  "id": "daily_engine_room_inspection",
  "name": "Daily engine room inspection",
- "purpose": "I need a checklist agent for daily engine room inspection rounds that records what was checked",
+ "purpose": "Daily rounds of the engine room, recording what was checked and what needs attention",
  "roles_allowed": [
   "crew",
   "officer",

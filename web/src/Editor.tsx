@@ -1,7 +1,7 @@
 import {useState} from 'react'
 import {ApiError, SessionEnded, isSenior, request, type RecordView, type Session} from './api'
 import {Icon} from './icons'
-import {label} from './Run'
+import {label, sentence} from './Run'
 
 /** An agent's details: name, purpose, steps (editable), approval when the company setting asks for it. */
 export function Editor({record,user,back,reload,start,ended}:{record:RecordView,user:Session,back:()=>void,
@@ -60,7 +60,7 @@ export function Editor({record,user,back,reload,start,ended}:{record:RecordView,
     </form>}
     <h3>Workflow ({config.steps.length} steps)</h3>
     {config.steps.map((s,i)=><details key={s.id} className="step-detail">
-      <summary><span className="num">{i+1}</span> {label(s.id)} <small> / {label(s.block)}</small></summary>
+      <summary><span className="num">{i+1}</span> {sentence(s.id)} <small>{label(s.block)}</small></summary>
       <label>Settings (JSON)<textarea spellCheck={false} disabled={busy} value={settings[i]}
         onChange={e=>edit(settings.map((v,j)=>i===j?e.target.value:v))}/></label>
       {s.wait!=null && <pre>{JSON.stringify(s.wait,null,2)}</pre>}

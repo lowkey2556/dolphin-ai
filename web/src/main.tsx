@@ -4,7 +4,7 @@ import {DEMO_LOGINS, SessionEnded, example, request, type RecordView, type RunIt
 import {Builder} from './Builder'
 import {Editor} from './Editor'
 import {Icon, Logo, agentIcon, runCode} from './icons'
-import {label} from './Run'
+import {label, sentence} from './Run'
 import {Workspace, pillFor, type Mode} from './Workspace'
 import './style.css'
 
@@ -55,7 +55,7 @@ function Shell({user,logout}:{user:Session,logout:(reason?:string)=>void}){
   const supervisor = user.roles.some(r=>SUPERVISORS.includes(r))
   const openAgent = (agentId:string, mode:Mode = {kind:'new'}) => go({page:'agent',agentId,mode})
   const heading = view.page==='build' ? 'Build an Agent' : view.page==='inbox' ? 'Needs Me' : view.page==='audit' ? 'Audit'
-    : view.page==='draft' ? 'New Agent' : view.page==='agent' ? label(view.agentId) : 'My Agents'
+    : view.page==='draft' ? 'New Agent' : view.page==='agent' ? label(view.agentId) : 'Agents'
   return <>
     <header className="topbar">
       <button className="brand" onClick={()=>go({page:'home'})}>{logo}<span>Dolphin <i>|</i> <em>AI</em></span></button>
@@ -83,7 +83,7 @@ function Shell({user,logout}:{user:Session,logout:(reason?:string)=>void}){
 
 function AgentTitle({id,token}:{id:string,token:string}){
   const [name,set] = useState(label(id))
-  useEffect(()=>{ request<RecordView>('/agents/'+encodeURIComponent(id),token).then(r=>set(r.config.name+' Agent')).catch(()=>{}) },[id])
+  useEffect(()=>{ request<RecordView>('/agents/'+encodeURIComponent(id),token).then(r=>set(r.config.name)).catch(()=>{}) },[id])
   return <>{name}</>
 }
 
@@ -100,7 +100,6 @@ function useLoad<T>(load:()=>Promise<T>, ended:(r:string)=>void){
 }
 
 const when = (iso?:string | null) => iso ? new Date(iso).toLocaleString([], {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}) : ''
-function greeting(){ const h = new Date().getHours(); return h<12 ? 'Good morning' : h<17 ? 'Good afternoon' : 'Good evening' }
 
 function Home({user,open,build,draft,ended}:{user:Session,open:(id:string,mode?:Mode)=>void,build:()=>void,
   draft:(r:RecordView)=>void,ended:(r:string)=>void}){
@@ -116,28 +115,28 @@ function Home({user,open,build,draft,ended}:{user:Session,open:(id:string,mode?:
   const matches = data?.agents.filter(a=>a.name.toLowerCase().includes(query.trim().toLowerCase()))
   const active = data?.runs.mine.filter(r=>r.status!=='finished' && r.status!=='stopped') ?? []
   return <div className="page">
-    <div className="hero card">
-      <div><h1>{greeting()}, {user.username.replace(/^dev_/,'')}</h1>
-        <p className="muted">Pick an agent to start a job, or describe a new one in plain words.</p></div>
+    <div className="hero">
+      <div><h1>Agents</h1>
+        <p className="muted">Shipboard jobs, guided step by step and recorded for the log</p></div>
       <div className="stats">
         <div><b>{data?.agents.length ?? '–'}</b><small>Agents</small></div>
         <div><b>{active.length}</b><small>In progress</small></div>
-        <div><b>{data?.runs.for_me.length ?? '–'}</b><small>Need you</small></div>
+        <div className={data?.runs.for_me.length ? 'lead' : ''}><b>{data?.runs.for_me.length ?? '–'}</b><small>Waiting on you</small></div>
       </div>
-      <button className="primary" onClick={build}><Icon name="chat" size={16}/> Build a new agent</button>
+      <button className="primary" onClick={build}><Icon name="chat" size={16}/> Build an agent</button>
     </div>
     {error && <p role="alert">{error} <button onClick={()=>void reload()}>Retry</button></p>}
     <div className="home-grid">
       <div>
-        <div className="bar"><h2>My Agents</h2>
+        <div className="bar"><h2>Your agents</h2>
           <input className="search" type="search" aria-label="Search agents" placeholder="Search agents" value={query} onChange={e=>search(e.target.value)}/></div>
         <div className="cards">
           {matches?.map(a=>{const icon = agentIcon(a.name+' '+(purposes[a.id] ?? ''))
             return <button key={a.id} className="agent-tile" onClick={()=>open(a.id)}>
               <span className="agent-icon"><Icon name={icon} size={24}/></span>
               <b>{a.name}</b><p>{purposes[a.id] ?? ''}</p>
-              <span className="tile-foot"><span className={'pill '+(a.risk_tier==='safety_critical'?'warn':'ok')}>{label(a.risk_tier)}</span>
-                <span className={'pill '+pillFor(a.status)}>{label(a.status)}</span><span className="go">Open <Icon name="arrow" size={14}/></span></span>
+              <span className="tile-foot">{a.risk_tier==='safety_critical' && <span className="pill warn">Safety critical</span>}
+                {a.status!=='published' && <span className={'pill '+pillFor(a.status)}>{label(a.status)}</span>}</span>
             </button>})}
           <button className="agent-tile add" onClick={()=>draft(example())}><span className="agent-icon"><Icon name="quiz" size={24}/></span>
             <b>Training example</b><p>A ready-made engine room training agent to look at and save.</p></button>
@@ -145,9 +144,9 @@ function Home({user,open,build,draft,ended}:{user:Session,open:(id:string,mode?:
         {matches?.length===0 && <p className="muted">No matching agents.</p>}
       </div>
       <aside>
-        <div className="card pad"><h3><Icon name="bell"/> Needs you</h3>
+        <div className="card pad"><h3><Icon name="bell"/> Waiting on you</h3>
           {data?.runs.for_me.length ? <RunList runs={data.runs.for_me} open={open} who/> : <p className="muted">Nothing waiting for you.</p>}</div>
-        <div className="card pad"><h3><Icon name="history"/> My recent executions</h3>
+        <div className="card pad"><h3><Icon name="history"/> Your recent runs</h3>
           {data?.runs.mine.length ? <RunList runs={data.runs.mine.slice(0,6)} open={open}/> : <p className="muted">No executions yet.</p>}</div>
       </aside>
     </div>
@@ -156,7 +155,7 @@ function Home({user,open,build,draft,ended}:{user:Session,open:(id:string,mode?:
 
 function RunList({runs,open,who}:{runs:RunItem[],open:(id:string,mode?:Mode)=>void,who?:boolean}){
   return <>{runs.map(r=><button key={r.run_id} className="recent-row" onClick={()=>open(r.agent_id,{kind:'run',runId:r.run_id})}>
-    <span><b>{runCode(r.agent_name,r.run_id)}</b><small>{r.agent_name}{who && r.owner ? ' · '+r.owner : ''} · {when(r.started_at)}</small></span>
+    <span><b className="code">{runCode(r.agent_name,r.run_id)}</b><small>{r.agent_name}{who && r.owner ? ' · '+r.owner : ''} · {when(r.started_at)}</small></span>
     <span className={'pill '+pillFor(r.status)}>{label(r.status)}</span></button>)}</>
 }
 
@@ -201,10 +200,10 @@ function Audit({user,ended}:{user:Session,ended:(r:string)=>void}){
     {error && <p role="alert">{error}</p>}
     {readsLog && log && log.length>0 && <div className="card pad"><h3>Approval log ({log.length})</h3><table className="grid"><thead>
       <tr><th>Action</th><th>By</th><th>Target</th><th>Confirmed with</th><th>When</th></tr></thead><tbody>
-      {log.slice(0,50).map(l=><tr key={l.id}><td>{label(l.action)}</td><td>{l.username}</td><td>{l.target.slice(0,12)}</td><td>{l.factor}</td>
+      {log.slice(0,50).map(l=><tr key={l.id}><td>{sentence(l.action)}</td><td>{l.username}</td><td>{l.target.slice(0,12)}</td><td>{l.factor}</td>
         <td>{when(l.at)}</td></tr>)}</tbody></table></div>}
     <div className="card pad"><h3>Audit trail</h3><table className="grid"><thead><tr><th>When</th><th>Action</th><th>Agent</th><th>Step</th><th>User</th><th>What</th></tr></thead><tbody>
-      {latest.map(r=><tr key={r.id}><td>{when(r.at)}</td><td>{label(r.action)}</td><td>{r.agent_id}</td>
+      {latest.map(r=><tr key={r.id}><td>{when(r.at)}</td><td>{sentence(r.action)}</td><td>{r.agent_id}</td>
         <td>{r.step}</td><td>{r.user_id}</td><td>{r.payload?.message ?? r.payload?.outcome ?? ''}</td></tr>)}
     </tbody></table></div>
   </div>

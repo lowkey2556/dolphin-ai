@@ -2,7 +2,7 @@
  "schema_version": "1.0",
  "id": "lifeboat_inspection_checklist",
  "name": "Lifeboat inspection checklist",
- "purpose": "Weekly lifeboat inspection checklist, and tell the officer if anything is wrong",
+ "purpose": "Weekly lifeboat inspection; anything not right goes straight to the officer",
  "roles_allowed": [
   "crew",
   "officer",

@@ -2,7 +2,7 @@
  "schema_version": "1.0",
  "id": "enclosed_space_entry",
  "name": "Enclosed space entry",
- "purpose": "Guide crew through enclosed space entry and check gas readings before the permit",
+ "purpose": "Gas tests, permit and sign-offs before anyone enters a tank or void space",
  "roles_allowed": [
   "crew",
   "officer",

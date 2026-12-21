@@ -45,7 +45,7 @@ export function Workspace({agentId,user,mode,go,home,ended}:{agentId:string,user
   const icon = agentIcon(agent.name+' '+agent.purpose)
   return <div className="workspace">
     <aside className="side">
-      <button className="back" onClick={home}><Icon name="back" size={16}/> Back to My Agents</button>
+      <button className="back" onClick={home}><Icon name="back" size={16}/> Back to agents</button>
       <div className="agent-card"><span className="agent-icon"><Icon name={icon} size={26}/></span>
         <b>{agent.name}</b><p>{agent.purpose}</p></div>
       <nav className="side-nav">
@@ -56,7 +56,7 @@ export function Workspace({agentId,user,mode,go,home,ended}:{agentId:string,user
       {runs.length>0 && <div className="recent"><h4>Recent Executions</h4>
         {runs.slice(0,4).map(r=><button key={r.run_id} className={'recent-row'+(mode.kind==='run'&&mode.runId===r.run_id?' on':'')}
           onClick={()=>go({kind:'run',runId:r.run_id})}>
-          <span><b>{runCode(r.agent_name,r.run_id)}</b><small>{when(r.started_at)}</small></span><StatusDot status={r.status}/></button>)}
+          <span><b className="code">{runCode(r.agent_name,r.run_id)}</b><small>{when(r.started_at)}</small></span><StatusDot status={r.status}/></button>)}
         <button className="link" onClick={()=>go({kind:'history'})}>View All History <Icon name="arrow" size={14}/></button></div>}
     </aside>
 
@@ -178,7 +178,7 @@ function RunPanel({runId,agent,icon,user,ended,again,changed}:{runId:string,agen
         {error && <p role="alert">{error} <button className="quiet" onClick={()=>void load()}>Reload</button></p>}
       </div>
       {run.history.length>0 && <details className="card pad earlier" open>
-        <summary>Completed steps ({run.history.length})</summary>
+        <summary>Completed steps · {run.history.length}</summary>
         <ol className="timeline">{[...run.history].reverse().map((h,i)=><Done key={i} entry={h} output={run.outputs[h.step]} token={token}/>)}</ol>
       </details>}
     </div>
@@ -222,7 +222,7 @@ function Summary({run,agent,icon,code,again,token}:{run:RunView,agent:Agent,icon
   const quiz = agent.steps.find(s=>s.block==='quiz' && run.outputs[s.id])
   const failed = entries.filter(h=>h.outcome==='fail')
   const approved = approvals.length>0 && approvals.every(s=>run.outputs[s.id].approved)
-  const badge = run.status==='stopped' ? ['bad','Stopped'] : approved ? ['ok','Approved & Completed']
+  const badge = run.status==='stopped' ? ['bad','Stopped'] : approved ? ['ok','Approved and completed']
     : alerts.length ? ['warn','Completed with alerts'] : ['ok','Completed']
   const first = (inputs[0] && run.outputs[inputs[0].id].values) as Record<string,unknown> | undefined
   // The summary is put together from the recorded steps by plain code, not by the AI model.
@@ -239,7 +239,7 @@ function Summary({run,agent,icon,code,again,token}:{run:RunView,agent:Agent,icon
   return <>
     <div className="banner summary-banner">
       <span className="agent-icon big"><Icon name={icon} size={30}/></span>
-      <div className="banner-text"><h1>{code} <span className={'pill '+badge[0]}>{badge[1]}</span></h1>
+      <div className="banner-text"><h1><span className="code-h">{code}</span> <span className={'pill '+badge[0]}>{badge[1]}</span></h1>
         <p>{agent.name}{first && Object.values(first)[0] ? ' — '+String(Object.values(first)[0]) : ''}</p></div>
       <ShipArt/>
       <div className="banner-actions"><button className="white" onClick={again}><Icon name="play" size={15}/> Run Again</button>
@@ -265,7 +265,7 @@ function Summary({run,agent,icon,code,again,token}:{run:RunView,agent:Agent,icon
         </div>
         {checks.map(s=>{const rows = readings(run.outputs[s.id]); const ok = run.outputs[s.id].go
           return <div key={s.id} className="card pad"><h3><Icon name="shield"/> {title(s.id)} results
-            <span className={'pill '+(ok?'ok':'bad')}>{ok?'Within Safe Limits':'Outside Limits'}</span></h3>
+            <span className={'pill '+(ok?'ok':'bad')}>{ok?'Within safe limits':'Outside limits'}</span></h3>
             <table className="grid"><thead><tr><th>Parameter</th><th>Result</th><th>Limit (approved)</th><th>Status</th></tr></thead><tbody>
               {rows.map((r,i)=><tr key={i}><td>{r.name}</td><td>{r.result}</td><td>{r.limit}</td>
                 <td><span className={'dot '+(r.ok?'ok':'bad')}><Icon name={r.ok?'check':'cross'} size={13}/></span></td></tr>)}</tbody></table></div>})}
@@ -322,7 +322,7 @@ function History({agent,runs,open,start}:{agent:Agent,runs:RunItem[],open:(id:st
     <div className="bar"><h2>Execution History</h2><button className="primary" onClick={start}><Icon name="plus" size={16}/> New Execution</button></div>
     {runs.length===0 ? <p className="muted">No executions yet.</p> :
     <table className="grid clickable"><thead><tr><th>Execution ID</th><th>Started</th><th>By</th><th>Where it is</th><th>Status</th></tr></thead><tbody>
-      {runs.map(r=><tr key={r.run_id} onClick={()=>open(r.run_id)}><td><b>{runCode(agent.name,r.run_id)}</b></td><td>{when(r.started_at)}</td>
+      {runs.map(r=><tr key={r.run_id} onClick={()=>open(r.run_id)}><td><b className="code">{runCode(agent.name,r.run_id)}</b></td><td>{when(r.started_at)}</td>
         <td>{r.owner}</td><td>{r.current_step ? title(r.current_step) : '—'}</td><td><span className={'pill '+pillFor(r.status)}>{label(r.status)}</span></td></tr>)}
     </tbody></table>}
   </div>

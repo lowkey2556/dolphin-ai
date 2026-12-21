@@ -2,6 +2,9 @@ import {Icon} from './icons'
 import {isSenior, openDocument, type Citation, type Field, type HistoryEntry, type RunView, type Session} from './api'
 
 export const label = (text:string) => text.replaceAll('_',' ')
+/** 'space_details' → 'Space details' */
+export const sentence = (id:string) => { const t = label(id); return t.charAt(0).toUpperCase() + t.slice(1) }
+
 export const OUTCOME:Record<string,string> = {pass:'Pass', fail:'Fail', done:'Done'}
 
 export function statusText(status:string){
@@ -23,18 +26,18 @@ export function Cite({c,token}:{c:Citation,token:string}){
 export function Done({entry,output,token}:{entry:HistoryEntry,output:any,token:string}){
   const go = output?.go
   return <li className={'done '+entry.outcome}>
-    <b>{label(entry.step)}</b> <small>/ {label(entry.block)}</small> <span className="outcome">{OUTCOME[entry.outcome] ?? entry.outcome}</span>
+    <b>{sentence(entry.step)}</b> <span className="outcome">{OUTCOME[entry.outcome] ?? entry.outcome}</span>
     {entry.message && <p className={go===true?'go':go===false?'nogo':''}>{entry.message}</p>}
     {entry.block==='rule_check' && output?.results?.length>0 && <table><tbody>
       {output.results.map((r:any,i:number)=><tr key={i} className={r.passed?'':'bad'}>
-        <td>{r.passed?'✓':'✗'}</td><td>{r.message}</td></tr>)}
+        <td><span className={'chk '+(r.passed?'ok':'bad')}><Icon name={r.passed?'check':'cross'} size={15}/></span></td><td>{r.message}</td></tr>)}
     </tbody></table>}
     {entry.block==='search_docs' && output?.results?.length>0 && <div className="answers">
       {output.results.slice(0,3).map((r:any,i:number)=><blockquote key={i}>{r.text.slice(0,400)}{r.text.length>400?'…':''}
         <Cite c={r.citation} token={token}/></blockquote>)}
     </div>}
     {entry.block==='quiz' && output?.marked && <ul className="marked">{output.marked.map((m:any,i:number)=>
-      <li key={i} className={m.right?'':'bad'}>{m.right?'✓':'✗'} {m.text}{!m.right && m.explanation && <small> — {m.explanation}</small>}</li>)}</ul>}
+      <li key={i} className={m.right?'':'bad'}><span className={'chk '+(m.right?'ok':'bad')}><Icon name={m.right?'check':'cross'} size={15}/></span> {m.text}{!m.right && m.explanation && <small> — {m.explanation}</small>}</li>)}</ul>}
     {entry.block==='escalate' && output?.alert && <p className={'alert '+output.alert.severity}>
       {String(output.alert.severity).toUpperCase()} → {output.alert.to_roles.map(label).join(', ')}: {output.alert.message}</p>}
     {entry.block==='approval' && output?.by && <p><small>{output.approved?'Approved':'Rejected'} by {output.by.username}

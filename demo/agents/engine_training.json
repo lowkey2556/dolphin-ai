@@ -2,7 +2,7 @@
  "schema_version": "1.0",
  "id": "engine_room_safety_training_quiz",
  "name": "Engine room safety training quiz",
- "purpose": "Training quiz on engine room safety for new crew",
+ "purpose": "Engine room safety quiz for new crew, with an 80% pass mark",
  "roles_allowed": [
   "crew",
   "officer"
