@@ -2,7 +2,7 @@
  "schema_version": "1.0",
  "id": "galley_hygiene_checklist",
  "name": "Galley hygiene checklist before each meal service",
- "purpose": "Galley hygiene checklist before each meal service",
+ "purpose": "Hygiene checks in the galley before each meal service: temperatures, surfaces and storage",
  "roles_allowed": [
   "crew",
   "chief_engineer",

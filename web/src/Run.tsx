@@ -1,87 +1,43 @@
-import {useEffect, useState} from 'react'
-import {ApiError, SessionEnded, isSenior, request, type Field, type HistoryEntry, type RunView, type Session} from './api'
+import {Icon} from './icons'
+import {isSenior, openDocument, type Citation, type Field, type HistoryEntry, type RunView, type Session} from './api'
 
-const label = (text:string) => text.replaceAll('_',' ')
-const OUTCOME:Record<string,string> = {pass:'Pass', fail:'Fail', done:'Done'}
+export const label = (text:string) => text.replaceAll('_',' ')
+/** 'space_details' → 'Space details' */
+export const sentence = (id:string) => { const t = label(id); return t.charAt(0).toUpperCase() + t.slice(1) }
 
-/** One run of an agent: what happened so far, and the form for the step it is waiting on. */
-export function Run({runId,user,back,ended}:{runId:string,user:Session,back:()=>void,ended:(reason:string)=>void}){
-  const [run,show] = useState<RunView>()
-  const [error,fail] = useState('')
-  const [busy,sending] = useState(false)
-  const token = user.access_token
+export const OUTCOME:Record<string,string> = {pass:'Pass', fail:'Fail', done:'Done'}
 
-  async function load(){
-    try { show(await request<RunView>('/runs/'+runId,token)); fail('') }
-    catch(err){ if(err instanceof SessionEnded) return ended(err.message); fail((err as Error).message) }
-  }
-  async function send(event:Record<string,unknown>){
-    sending(true); fail('')
-    try { show(await request<RunView>('/runs/'+runId+'/events',token,event)) }
-    catch(err){
-      if(err instanceof SessionEnded) return ended(err.message)
-      fail((err as Error).message)
-      if(err instanceof ApiError && err.status===409) void load()
-    } finally { sending(false) }
-  }
-  useEffect(()=>{void load()},[runId])
-  // Someone else may answer (an approval or an acknowledgement): check every few seconds.
-  const waitingOnOthers = !!run && (run.status==='waiting_event' || (run.status==='waiting_input' && run.prompt.block==='approval'))
-  useEffect(()=>{
-    if(!waitingOnOthers) return
-    const timer = setInterval(()=>{void load()},4000)
-    return ()=>clearInterval(timer)
-  },[waitingOnOthers,run?.current_step,run?.status])
-
-  if(!run) return <><button className="link" onClick={back}>← Back</button>{error ? <p role="alert">{error}</p> : <p>Loading…</p>}</>
-  const documents = Object.entries(run.outputs).filter(([,o])=>o && typeof o.document==='string')
-  return <>
-    <button className="link" onClick={back}>← Back</button>
-    <div className="bar"><h1>{run.agent_name ?? label(run.agent_id)}</h1><mark className={'status '+run.status}>{statusText(run.status)}</mark></div>
-    <ol className="timeline">
-      {run.history.map((h,i)=><Done key={i} entry={h} output={run.outputs[h.step]}/>)}
-      {run.current_step && run.status!=='finished' && run.status!=='stopped' &&
-        <li className="now"><b>{label(run.current_step)}</b> <small>/ {label(run.prompt.block ?? run.prompt.for_event ?? '')}</small>
-          {run.message && <p>{run.message}</p>}
-          <Step key={run.current_step+run.status} run={run} user={user} busy={busy} send={send}/>
-        </li>}
-    </ol>
-    {run.status==='stopped' && <p role="alert">{run.message}</p>}
-    {error && <p role="alert">{error} <button className="quiet" onClick={()=>void load()}>Reload</button></p>}
-    {documents.map(([step,o])=><section key={step} className="document">
-      <div className="bar"><h2>{label(o.template_id)}</h2>
-        <button className="quiet" onClick={()=>download(o.document, `${run.agent_id}-${step}.md`)}>Download</button></div>
-      <pre>{o.document}</pre>
-    </section>)}
-    {run.status==='finished' && <p className="ok">Run finished. Every step is in the audit log.</p>}
-  </>
-}
-
-function statusText(status:string){
+export function statusText(status:string){
   return ({waiting_input:'Your turn', waiting_event:'Waiting', finished:'Finished', stopped:'Stopped', running:'Running'} as Record<string,string>)[status] ?? status
 }
 
-function download(text:string, name:string){
+export function download(text:string, name:string){
   const url = URL.createObjectURL(new Blob([text],{type:'text/markdown'}))
   const a = Object.assign(document.createElement('a'),{href:url,download:name}); a.click(); URL.revokeObjectURL(url)
 }
 
 /** A finished step: its outcome, message and the evidence behind it. */
-function Done({entry,output}:{entry:HistoryEntry,output:any}){
+/** A citation that opens the quoted PDF at its page. */
+export function Cite({c,token}:{c:Citation,token:string}){
+  return <cite><button type="button" className="cite-link" title="Open the document at this page"
+    onClick={()=>void openDocument(token,c.doc_id,c.page)}><Icon name="doc" size={13}/>{c.doc_id} §{c.section}{c.page?' · p.'+c.page:''} — open PDF</button></cite>
+}
+
+export function Done({entry,output,token}:{entry:HistoryEntry,output:any,token:string}){
   const go = output?.go
   return <li className={'done '+entry.outcome}>
-    <b>{label(entry.step)}</b> <small>/ {label(entry.block)}</small> <span className="outcome">{OUTCOME[entry.outcome] ?? entry.outcome}</span>
+    <b>{sentence(entry.step)}</b> <span className="outcome">{OUTCOME[entry.outcome] ?? entry.outcome}</span>
     {entry.message && <p className={go===true?'go':go===false?'nogo':''}>{entry.message}</p>}
     {entry.block==='rule_check' && output?.results?.length>0 && <table><tbody>
       {output.results.map((r:any,i:number)=><tr key={i} className={r.passed?'':'bad'}>
-        <td>{r.passed?'✓':'✗'}</td><td>{r.message}</td></tr>)}
+        <td><span className={'chk '+(r.passed?'ok':'bad')}><Icon name={r.passed?'check':'cross'} size={15}/></span></td><td>{r.message}</td></tr>)}
     </tbody></table>}
     {entry.block==='search_docs' && output?.results?.length>0 && <div className="answers">
       {output.results.slice(0,3).map((r:any,i:number)=><blockquote key={i}>{r.text.slice(0,400)}{r.text.length>400?'…':''}
-        <cite>{r.citation.doc_id} §{r.citation.section}{r.citation.page?' · p.'+r.citation.page:''}</cite></blockquote>)}
+        <Cite c={r.citation} token={token}/></blockquote>)}
     </div>}
     {entry.block==='quiz' && output?.marked && <ul className="marked">{output.marked.map((m:any,i:number)=>
-      <li key={i} className={m.right?'':'bad'}>{m.right?'✓':'✗'} {m.text}{!m.right && m.explanation && <small> — {m.explanation}</small>}</li>)}</ul>}
+      <li key={i} className={m.right?'':'bad'}><span className={'chk '+(m.right?'ok':'bad')}><Icon name={m.right?'check':'cross'} size={15}/></span> {m.text}{!m.right && m.explanation && <small> — {m.explanation}</small>}</li>)}</ul>}
     {entry.block==='escalate' && output?.alert && <p className={'alert '+output.alert.severity}>
       {String(output.alert.severity).toUpperCase()} → {output.alert.to_roles.map(label).join(', ')}: {output.alert.message}</p>}
     {entry.block==='approval' && output?.by && <p><small>{output.approved?'Approved':'Rejected'} by {output.by.username}
@@ -91,7 +47,7 @@ function Done({entry,output}:{entry:HistoryEntry,output:any}){
 }
 
 /** The form for the step the run is waiting on, by block. */
-function Step({run,user,busy,send}:{run:RunView,user:Session,busy:boolean,send:(e:Record<string,unknown>)=>void}){
+export function Step({run,user,busy,send}:{run:RunView,user:Session,busy:boolean,send:(e:Record<string,unknown>)=>void}){
   const p = run.prompt
   const senior = isSenior(user.roles)
   const pin = senior ? <label className="pin">Your PIN<input name="pin" type="password" inputMode="numeric"

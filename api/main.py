@@ -7,6 +7,7 @@ from pathlib import Path
 
 import yaml
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from api.deps import current_user, require_roles
@@ -225,6 +226,31 @@ def search_docs(q: str, tags: list[str] = Query(default=[]), k: int = Query(defa
     return search(q, tags, k)
 
 
+# --- documents (the approved PDFs the answers quote) ---
+
+DOCS_DIR = Path(os.environ.get("DOLPHIN_DOCS_DIR") or Path(__file__).resolve().parents[1] / "docs" / "samples")
+
+
+@app.get("/documents")
+def list_documents(tags: list[str] = Query(default=[]), user: User = Depends(current_user)) -> list[dict]:
+    """Documents that carry any of these tags (all documents when no tag is given)."""
+    with connect() as conn:
+        rows = conn.execute("SELECT doc_id, title, revision, tags FROM documents"
+                            " WHERE cardinality(%s::text[]) = 0 OR tags && %s::text[] ORDER BY doc_id",
+                            (tags, tags)).fetchall()
+    return [{"doc_id": r["doc_id"], "title": r["title"], "revision": r["revision"], "tags": list(r["tags"])} for r in rows]
+
+
+@app.get("/documents/{doc_id}/pdf")
+def document_pdf(doc_id: str, user: User = Depends(current_user)) -> FileResponse:
+    with connect() as conn:
+        row = conn.execute("SELECT source_path FROM documents WHERE doc_id = %s", (doc_id,)).fetchone()
+    path = DOCS_DIR / Path(row["source_path"]).name if row else None   # file name only: never a path from outside the folder
+    if not path or not path.is_file():
+        raise HTTPException(404, "document not found")
+    return FileResponse(path, media_type="application/pdf", filename=path.name, content_disposition_type="inline")
+
+
 # --- runs ---
 
 class StartRun(BaseModel):
@@ -237,8 +263,9 @@ def start_run(body: StartRun, user: User = Depends(current_user)) -> dict:
     errors = validate_config(config)
     if errors:
         raise HTTPException(422, {"errors": errors})
-    if not set(user.roles) & set(config.roles_allowed):
-        raise HTTPException(403, f"agent is for roles {config.roles_allowed}")
+    # admin may run any agent (to test and support it); approvals inside the run still need the right role and PIN
+    if "admin" not in user.roles and not set(user.roles) & set(config.roles_allowed):
+        raise HTTPException(403, "This agent is for " + ", ".join(r.replace("_", " ") for r in config.roles_allowed) + " only.")
     if config.status != "published" and not _previews(user):
         raise HTTPException(403, f"agent is {config.status}; crew can only run published agents")
     # roles.yaml agent_publish: the master approves a safety-critical agent before anyone uses it.
