@@ -1,9 +1,9 @@
 import {useEffect, useState} from 'react'
-import {ApiError, SessionEnded, request, type Agent, type Citation, type RecordView, type RunItem, type RunLists,
+import {ApiError, SessionEnded, openDocument, request, type Agent, type Citation, type DocInfo, type RecordView, type RunItem, type RunLists,
   type RunView, type Session} from './api'
 import {Editor} from './Editor'
 import {Icon, ShipArt, agentIcon, runCode} from './icons'
-import {Done, Step, download, label} from './Run'
+import {Cite, Done, Step, download, label} from './Run'
 
 export type Mode = {kind:'new'} | {kind:'history'} | {kind:'details'} | {kind:'run', runId:string}
 
@@ -74,7 +74,7 @@ export function Workspace({agentId,user,mode,go,home,ended}:{agentId:string,user
     {mode.kind!=='run' && <aside className="right">
       <AskDolphin agent={agent} token={token} ended={ended}/>
       <Capabilities agent={agent}/>
-      <References agent={agent}/>
+      <References agent={agent} token={token} ended={ended}/>
     </aside>}
   </div>
 }
@@ -161,7 +161,7 @@ function RunPanel({runId,agent,icon,user,ended,again,changed}:{runId:string,agen
   if(!run) return error ? <p role="alert">{error}</p> : <p>Loading…</p>
   const code = runCode(agent.name,run.run_id)
   if(run.status==='finished' || run.status==='stopped') return <>
-    <Summary run={run} agent={agent} icon={icon} code={code} again={again}/>
+    <Summary run={run} agent={agent} icon={icon} code={code} again={again} token={token}/>
   </>
   const steps = path(agent,run)
   const at = Math.max(0, steps.indexOf(run.current_step ?? ''))
@@ -179,7 +179,7 @@ function RunPanel({runId,agent,icon,user,ended,again,changed}:{runId:string,agen
       </div>
       {run.history.length>0 && <details className="card pad earlier" open>
         <summary>Completed steps ({run.history.length})</summary>
-        <ol className="timeline">{[...run.history].reverse().map((h,i)=><Done key={i} entry={h} output={run.outputs[h.step]}/>)}</ol>
+        <ol className="timeline">{[...run.history].reverse().map((h,i)=><Done key={i} entry={h} output={run.outputs[h.step]} token={token}/>)}</ol>
       </details>}
     </div>
     <aside className="right">
@@ -210,7 +210,7 @@ function readings(output:any):Reading[]{
   })
 }
 
-function Summary({run,agent,icon,code,again}:{run:RunView,agent:Agent,icon:string,code:string,again:()=>void}){
+function Summary({run,agent,icon,code,again,token}:{run:RunView,agent:Agent,icon:string,code:string,again:()=>void,token:string}){
   const [tab,setTab] = useState<'summary'|'docs'|'inputs'|'history'>('summary')
   const entries = run.history
   const docs = Object.entries(run.outputs).filter(([,o])=>o && typeof o.document==='string')
@@ -297,7 +297,7 @@ function Summary({run,agent,icon,code,again}:{run:RunView,agent:Agent,icon:strin
     {tab==='inputs' && <>{inputs.map(s=><div key={s.id} className="card pad"><h3>{title(s.id)}</h3><table className="kv"><tbody>
       {Object.entries(run.outputs[s.id].values as Record<string,unknown>).map(([k,v])=><tr key={k}><th>{fieldLabel(agent,s.id,k)}</th><td>{String(v)}</td></tr>)}
       </tbody></table></div>)}{!inputs.length && <p className="muted">This agent asked for no details.</p>}</>}
-    {tab==='history' && <div className="card pad"><ol className="timeline">{entries.map((h,i)=><Done key={i} entry={h} output={run.outputs[h.step]}/>)}</ol></div>}
+    {tab==='history' && <div className="card pad"><ol className="timeline">{entries.map((h,i)=><Done key={i} entry={h} output={run.outputs[h.step]} token={token}/>)}</ol></div>}
   </>
 }
 
@@ -351,7 +351,7 @@ function AskDolphin({agent,token,ended}:{agent:Agent,token:string,ended:(r:strin
       <button className="primary" disabled={busy} aria-label="Ask"><Icon name="send" size={16}/></button></form>
     {busy && <p className="muted">Searching the manuals…</p>}
     {answers && !busy && (answers.length ? answers.map((a,i)=><blockquote key={i}>{a.text.slice(0,260)}{a.text.length>260?'…':''}
-      <cite>{a.citation.doc_id} §{a.citation.section}{a.citation.page?' · p.'+a.citation.page:''}</cite></blockquote>)
+      <Cite c={a.citation} token={token}/></blockquote>)
       : <p className="muted">No approved document answers this. Ask a responsible officer.</p>)}
   </div>
 }
@@ -364,10 +364,19 @@ function Capabilities({agent}:{agent:Agent}){
   </div>
 }
 
-function References({agent}:{agent:Agent}){
+function References({agent,token,ended}:{agent:Agent,token:string,ended:(r:string)=>void}){
+  const [docs,set] = useState<DocInfo[]>()
+  useEffect(()=>{
+    if(!agent.knowledge_tags.length){ set([]); return }
+    request<DocInfo[]>('/documents?'+agent.knowledge_tags.map(t=>'tags='+encodeURIComponent(t)).join('&'),token).then(set)
+      .catch(err=>{ if(err instanceof SessionEnded) ended(err.message); else set([]) })
+  },[agent.id])
   return <div className="card pad"><h3>References</h3>
-    <div className="chips">{agent.knowledge_tags.map(t=><span key={t} className="chip"><Icon name="book" size={14}/>{label(t)}</span>)}
-      {agent.rule_sets.map(r=><span key={r} className="chip"><Icon name="shield" size={14}/>{r}</span>)}</div>
+    {docs?.map(d=><button key={d.doc_id} type="button" className="doc-row doc-link" onClick={()=>void openDocument(token,d.doc_id)}>
+      <Icon name="doc"/><span>{d.title}<small>{d.doc_id} · {d.revision}</small></span><Icon name="arrow" size={14}/></button>)}
+    {docs && !docs.length && <p className="muted">No company documents for this agent's topics.</p>}
+    {agent.rule_sets.length>0 && <><h4 className="ref-sub">Approved rule sets</h4>
+      <div className="chips">{agent.rule_sets.map(r=><span key={r} className="chip plain"><Icon name="shield" size={14}/>{r}</span>)}</div></>}
     <small className="muted">Risk: {label(agent.risk_tier)} · For {agent.roles_allowed.map(label).join(', ')}</small>
   </div>
 }

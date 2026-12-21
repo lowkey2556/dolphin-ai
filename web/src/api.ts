@@ -76,3 +76,15 @@ export const DEMO_LOGINS = import.meta.env.VITE_DEMO === '1' ? [
   {username:'dev_master', password:'dev-master-pass-1', who:'Master · PIN 4444'},
   {username:'dev_admin', password:'dev-admin-pass-1', who:'Admin · PIN 5555'},
 ] : []
+
+export type DocInfo = {doc_id:string, title:string, revision:string, tags:string[]}
+
+/** Opens an approved PDF in a new tab, at a page when given. Fetched with the sign-in token, so it never sits on an open URL. */
+export async function openDocument(token:string, docId:string, page?:number | null){
+  const tab = window.open('', '_blank')   // open now, inside the click, so the browser does not block it as a pop-up
+  const response = await fetch('/api/documents/' + encodeURIComponent(docId) + '/pdf', {headers:{Authorization:'Bearer ' + token}})
+  if(!response.ok){ tab?.close(); alert('Could not open ' + docId + ' (error ' + response.status + ').'); return }
+  const url = URL.createObjectURL(await response.blob())
+  if(tab) tab.location.href = url + (page ? '#page=' + page : '')
+  else window.location.href = url
+}

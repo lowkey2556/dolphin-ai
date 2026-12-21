@@ -28,6 +28,7 @@ COPY db db
 COPY configs configs
 COPY scripts scripts
 COPY demo demo
+COPY docs/samples docs/samples
 COPY tests tests
 
 EXPOSE 8000

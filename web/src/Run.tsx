@@ -1,4 +1,4 @@
-import {isSenior, type Field, type HistoryEntry, type RunView, type Session} from './api'
+import {isSenior, openDocument, type Citation, type Field, type HistoryEntry, type RunView, type Session} from './api'
 
 export const label = (text:string) => text.replaceAll('_',' ')
 export const OUTCOME:Record<string,string> = {pass:'Pass', fail:'Fail', done:'Done'}
@@ -13,7 +13,13 @@ export function download(text:string, name:string){
 }
 
 /** A finished step: its outcome, message and the evidence behind it. */
-export function Done({entry,output}:{entry:HistoryEntry,output:any}){
+/** A citation that opens the quoted PDF at its page. */
+export function Cite({c,token}:{c:Citation,token:string}){
+  return <cite><button type="button" className="cite-link" title="Open the document at this page"
+    onClick={()=>void openDocument(token,c.doc_id,c.page)}>{c.doc_id} §{c.section}{c.page?' · p.'+c.page:''} ↗</button></cite>
+}
+
+export function Done({entry,output,token}:{entry:HistoryEntry,output:any,token:string}){
   const go = output?.go
   return <li className={'done '+entry.outcome}>
     <b>{label(entry.step)}</b> <small>/ {label(entry.block)}</small> <span className="outcome">{OUTCOME[entry.outcome] ?? entry.outcome}</span>
@@ -24,7 +30,7 @@ export function Done({entry,output}:{entry:HistoryEntry,output:any}){
     </tbody></table>}
     {entry.block==='search_docs' && output?.results?.length>0 && <div className="answers">
       {output.results.slice(0,3).map((r:any,i:number)=><blockquote key={i}>{r.text.slice(0,400)}{r.text.length>400?'…':''}
-        <cite>{r.citation.doc_id} §{r.citation.section}{r.citation.page?' · p.'+r.citation.page:''}</cite></blockquote>)}
+        <Cite c={r.citation} token={token}/></blockquote>)}
     </div>}
     {entry.block==='quiz' && output?.marked && <ul className="marked">{output.marked.map((m:any,i:number)=>
       <li key={i} className={m.right?'':'bad'}>{m.right?'✓':'✗'} {m.text}{!m.right && m.explanation && <small> — {m.explanation}</small>}</li>)}</ul>}

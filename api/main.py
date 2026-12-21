@@ -7,6 +7,7 @@ from pathlib import Path
 
 import yaml
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from api.deps import current_user, require_roles
@@ -223,6 +224,31 @@ def search_docs(q: str, tags: list[str] = Query(default=[]), k: int = Query(defa
                 user: User = Depends(current_user)) -> list[SearchResult]:
     from knowledge.search import search
     return search(q, tags, k)
+
+
+# --- documents (the approved PDFs the answers quote) ---
+
+DOCS_DIR = Path(os.environ.get("DOLPHIN_DOCS_DIR") or Path(__file__).resolve().parents[1] / "docs" / "samples")
+
+
+@app.get("/documents")
+def list_documents(tags: list[str] = Query(default=[]), user: User = Depends(current_user)) -> list[dict]:
+    """Documents that carry any of these tags (all documents when no tag is given)."""
+    with connect() as conn:
+        rows = conn.execute("SELECT doc_id, title, revision, tags FROM documents"
+                            " WHERE cardinality(%s::text[]) = 0 OR tags && %s::text[] ORDER BY doc_id",
+                            (tags, tags)).fetchall()
+    return [{"doc_id": r["doc_id"], "title": r["title"], "revision": r["revision"], "tags": list(r["tags"])} for r in rows]
+
+
+@app.get("/documents/{doc_id}/pdf")
+def document_pdf(doc_id: str, user: User = Depends(current_user)) -> FileResponse:
+    with connect() as conn:
+        row = conn.execute("SELECT source_path FROM documents WHERE doc_id = %s", (doc_id,)).fetchone()
+    path = DOCS_DIR / Path(row["source_path"]).name if row else None   # file name only: never a path from outside the folder
+    if not path or not path.is_file():
+        raise HTTPException(404, "document not found")
+    return FileResponse(path, media_type="application/pdf", filename=path.name, content_disposition_type="inline")
 
 
 # --- runs ---
