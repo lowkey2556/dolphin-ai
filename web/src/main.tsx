@@ -1,6 +1,7 @@
 import {useEffect, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {example, request, type Session, type Summary, type RecordView} from './api'
+import {Builder} from './Builder'
 import './style.css'
 
 const label = (text:string) => text.replaceAll('_',' ')
@@ -36,6 +37,7 @@ function Library({user,logout}:{user:Session,logout:()=>void}){
   const [error,fail] = useState('')
   const [busy,loading] = useState(false)
   const [query,search] = useState('')
+  const [building,build] = useState(false)
   const editable = user.roles.some(r=>['builder','officer','master','admin'].includes(r))
   const token = user.access_token
   async function load(id?:string){
@@ -52,11 +54,14 @@ function Library({user,logout}:{user:Session,logout:()=>void}){
   return <>
     <header>{brand}<span>{user.username} · {user.roles.map(label).join(', ')}</span>
       <button className="quiet" onClick={logout}>Sign out</button></header>
-    <main>{record ? <Editor record={record} editable={editable} token={token}
+    <main>{building ? <Builder token={token} back={()=>build(false)}
+      review={r=>{build(false);open(r)}}/> : record ? <Editor record={record} editable={editable} token={token}
       back={()=>{open(undefined);void load()}}/> :
     <>
       <div className="bar"><h1>My agents</h1>
-      {editable && <button disabled={busy} onClick={()=>open(example())}>+ Training example</button>}</div>
+      {editable && <span className="actions">
+        <button disabled={busy} onClick={()=>build(true)}>+ Build with chat</button>
+        <button className="quiet" disabled={busy} onClick={()=>open(example())}>+ Training example</button></span>}</div>
       <input type="search" aria-label="Search agents" placeholder="Search agents by name" value={query} onChange={e=>search(e.target.value)}/>
       {error && <p role="alert">{error} <button onClick={()=>load()}>Retry</button></p>}
       {busy && <p>Loading…</p>}
@@ -89,7 +94,7 @@ function Editor({record,editable,token,back}:{record:RecordView,editable:boolean
   }
   return <>
     <button className="link" disabled={busy} onClick={back}>← My agents</button>
-    <div className="bar"><h1>{version?'Agent details':'Training example'}</h1><mark>{label(config.status)}</mark></div>
+    <div className="bar"><h1>{version?'Agent details':'New agent'}</h1><mark>{label(config.status)}</mark></div>
     <section>
       <label>Agent name<input disabled={!editable||busy} value={name} onChange={e=>rename(e.target.value)}/></label>
       <p>{config.purpose}</p>
