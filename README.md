@@ -165,7 +165,7 @@ docs/          plan, decisions, search tuning, SAMPLE documents
 tests/         pytest suite: safety scenarios, search, blocks, API
 ```
 
-## 🧪 Tests without Docker
+## 🐳 Tests without Docker
 
 ```bash
 python -m venv .venv
