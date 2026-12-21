@@ -20,12 +20,13 @@ from records.audit import append_audit, read_audit, verify_chain, write_audit
 from records.auth import AuthError, User, authenticate, create_token
 from records.db import connect
 from rules.registry import list_rule_sets
-from rules.roles import approvers_for, load_role_settings
+from rules.roles import approvers_for, load_role_settings, publish_needs_approval
 from stubs.runner import run_stub
 
 CONFIGS = Path(__file__).resolve().parents[1] / "configs"
 SUPERVISORS = ("officer", "master", "admin")
-PREVIEW_ROLES = ("builder", "officer", "master", "admin")   # may run draft configs
+PREVIEW_ROLES = ("builder", "officer", "master", "admin")   # may run draft configs and edit any agent
+# Anyone logged in may build and save agents (decided 2026-12-18).
 
 
 @asynccontextmanager
@@ -198,7 +199,7 @@ class BuildRequest(BaseModel):
 
 
 @app.post("/builds", response_model=BuildResult)
-def build(body: BuildRequest, user: User = Depends(require_roles(*PREVIEW_ROLES))) -> BuildResult:
+def build(body: BuildRequest, user: User = Depends(current_user)) -> BuildResult:
     """Draft an agent from a request. Nothing is saved; every build is audited."""
     result = build_agent(body.request, body.answers)
     cfg = result.config
@@ -220,7 +221,8 @@ def _checked(config: AgentConfig, saved: AgentConfig | None = None) -> AgentConf
         raise HTTPException(422, {"errors": [f"purpose states its own limits ({', '.join(limits)}); "
                                              "limits come only from approved rule sets"]})
     critical = config.risk_tier == "safety_critical"
-    config = config.model_copy(update={"status": "awaiting_approval" if critical else "published"})
+    waits = critical and publish_needs_approval()     # company setting agents_need_approval
+    config = config.model_copy(update={"status": "awaiting_approval" if waits else "published"})
     errors = validate_config(config)
     if saved is not None and saved.risk_tier == "safety_critical" and not critical:
         errors.append("this agent is safety-critical; an edit can't lower its risk tier")
@@ -252,8 +254,9 @@ def _saved(agent_id: str, conn=None, for_update: bool = False) -> dict:
 
 
 @app.post("/agents")
-def save_agent(config: AgentConfig, user: User = Depends(require_roles(*PREVIEW_ROLES))) -> dict:
-    """Save a built agent. Safety-critical agents wait for approval; others publish straight away."""
+def save_agent(config: AgentConfig, user: User = Depends(current_user)) -> dict:
+    """Save a built agent. It publishes straight away, unless the company makes
+    safety-critical agents wait for approval (agents_need_approval)."""
     config = _checked(config)
     if (CONFIGS / f"{config.id}.yaml").exists():
         raise HTTPException(409, f"an agent called '{config.id}' already exists")
@@ -282,12 +285,15 @@ def agent(agent_id: str, user: User = Depends(current_user)) -> dict:
 
 @app.put("/agents/{agent_id}")
 def edit_agent(agent_id: str, config: AgentConfig, version: int,
-               user: User = Depends(require_roles(*PREVIEW_ROLES))) -> dict:
-    """Replace a saved agent. Any edit to a safety-critical agent sends it back for approval."""
+               user: User = Depends(current_user)) -> dict:
+    """Replace a saved agent. Crew edit their own agents; builders and officers edit any.
+    With agents_need_approval on, an edit to a safety-critical agent sends it back for approval."""
     if config.id != agent_id:
         raise HTTPException(422, "the agent id can't be changed")
     with connect() as conn:
         row = _saved(agent_id, conn, for_update=True)
+        if row["edited_by"] != str(user.id) and not _previews(user):
+            raise HTTPException(403, f"only {list(PREVIEW_ROLES)} can edit an agent someone else saved")
         if row["version"] != version:
             raise HTTPException(409, f"'{agent_id}' changed since version {version}; reload it")
         config = _checked(config, saved=row["config"])

@@ -73,7 +73,7 @@ def test_reply_schema_rejects_invented_blocks_rule_sets_and_limits():
         jsonschema.validate(reply(bad), schema())
 
 
-def test_ese_request_asks_then_builds_a_safety_critical_agent():
+def test_ese_request_asks_then_builds_a_safety_critical_agent(approval_on):
     llm = FakeProvider([reply(questions=[{"id": "space_types", "text": "Deck spaces, engine spaces, or both?"}])])
     first = build_agent(ESE_REQUEST, provider=llm, allow_draft_rule_sets=True)
     assert first.config is None and [q.id for q in first.questions] == ["space_types"]
@@ -95,7 +95,13 @@ def test_training_request_publishes_straight_away():
     assert any(s.block == "quiz" for s in cfg.steps) and "engine_room" in cfg.knowledge_tags
 
 
-def test_risk_tier_comes_from_the_request_not_the_model():
+def test_safety_critical_draft_is_usable_straight_away_by_default():
+    result = build_agent(ESE_REQUEST, {"space_types": "both"}, provider=FakeProvider([reply(ESE_DRAFT)]),
+                         allow_draft_rule_sets=True)
+    assert result.config.risk_tier == "safety_critical" and result.config.status == "published"
+
+
+def test_risk_tier_comes_from_the_request_not_the_model(approval_on):
     # a draft with no safety block, for a request that mentions gas testing
     result = build_agent("Help crew with gas testing before tank entry",
                          provider=FakeProvider([reply(TRAINING_DRAFT)]))

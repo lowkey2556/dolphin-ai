@@ -11,7 +11,7 @@ from records.auth import create_user
 from tests.test_builder import ESE_DRAFT, TRAINING_DRAFT, TRAINING_REQUEST
 
 ESE_REQUEST = "Guide crew through enclosed space entry and check gas readings before the permit"
-USERS = {"crew1": ["crew"], "builder1": ["builder"], "off1": ["officer"],
+USERS = {"crew1": ["crew"], "crew2": ["crew"], "builder1": ["builder"], "off1": ["officer"],
          "master1": ["master"], "master2": ["master"]}
 
 
@@ -47,7 +47,7 @@ def test_training_agent_publishes_straight_away(client):
     assert actions(client, cfg["id"]) == ["edit", "publish"]
 
 
-def test_safety_critical_agent_waits_for_the_master(client):
+def test_safety_critical_agent_waits_for_the_master(client, approval_on):
     cfg = ese()
     cfg["status"] = "published"                                # the client can't publish it
     saved = client.post("/agents", json=cfg, headers=token(client, "builder1")).json()
@@ -65,7 +65,7 @@ def test_safety_critical_agent_waits_for_the_master(client):
     assert actions(client, aid) == ["edit", "approve", "publish"]
 
 
-def test_nobody_approves_their_own_change(client):
+def test_nobody_approves_their_own_change(client, approval_on):
     aid = client.post("/agents", json=ese(), headers=token(client, "master1")).json()["id"]
     r = client.post(f"/agents/{aid}/approve", json={"version": 1, "approve": True},
                     headers=token(client, "master1"))
@@ -74,7 +74,7 @@ def test_nobody_approves_their_own_change(client):
                        headers=token(client, "master2")).status_code == 200
 
 
-def test_edit_sends_it_back_and_stale_approval_is_refused(client):
+def test_edit_sends_it_back_and_stale_approval_is_refused(client, approval_on):
     b, m = token(client, "builder1"), token(client, "master1")
     aid = client.post("/agents", json=ese(), headers=b).json()["id"]
     client.post(f"/agents/{aid}/approve", json={"version": 1, "approve": True}, headers=m)
@@ -104,7 +104,35 @@ def test_saving_keeps_the_builder_rules(client, monkeypatch):
     monkeypatch.delenv("DOLPHIN_ALLOW_DRAFT_RULE_SETS")
     r = client.post("/agents", json=ese(), headers=b)
     assert r.status_code == 422 and "draft" in r.text
-    assert client.post("/agents", json=ese(), headers=token(client, "crew1")).status_code == 403
+
+
+def test_anyone_can_save_an_agent_and_use_it_straight_away(client):
+    crew = token(client, "crew1")
+    saved = client.post("/agents", json=ese(), headers=crew)
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["status"] == "published"               # no master sign-off by default
+    aid = saved.json()["id"]
+    run = client.post("/runs", json={"config_id": aid}, headers=token(client, "crew2"))
+    assert run.status_code == 200 and run.json()["current_step"] == "space_details"
+    assert actions(client, aid) == ["edit", "publish"]
+    assert client.post(f"/agents/{aid}/approve", json={"version": 1, "approve": True},
+                       headers=token(client, "master1")).status_code == 409   # nothing to approve
+
+
+def test_crew_edit_only_their_own_agents(client):
+    cfg = assemble(TRAINING_DRAFT, TRAINING_REQUEST).model_dump()
+    aid = client.post("/agents", json=cfg, headers=token(client, "crew1")).json()["id"]
+    cfg["name"] = "Renamed"
+    assert client.put(f"/agents/{aid}?version=1", json=cfg, headers=token(client, "crew2")).status_code == 403
+    assert client.put(f"/agents/{aid}?version=1", json=cfg, headers=token(client, "crew1")).status_code == 200
+    assert client.put(f"/agents/{aid}?version=2", json=cfg, headers=token(client, "builder1")).status_code == 200
+
+
+def test_anyone_can_ask_the_builder(client, monkeypatch):
+    from contracts.models import BuildResult
+    monkeypatch.setattr(main, "build_agent", lambda request, answers=None: BuildResult(config=None, questions=[], errors=[]))
+    r = client.post("/builds", json={"request": "Fire extinguisher checks"}, headers=token(client, "crew1"))
+    assert r.status_code == 200, r.text
 
 
 def test_ids_are_unique(client):
@@ -118,7 +146,7 @@ def test_ids_are_unique(client):
     assert client.put(f"/agents/{aid}?version=1", json=renamed, headers=b).status_code == 422
 
 
-def test_crew_only_see_published_agents(client):
+def test_crew_only_see_published_agents(client, approval_on):
     b, crew = token(client, "builder1"), token(client, "crew1")
     aid = client.post("/agents", json=ese(), headers=b).json()["id"]
     assert aid not in [a["id"] for a in client.get("/agents", headers=crew).json()]
@@ -161,7 +189,7 @@ ENTRY_CHECKLIST = {
                "items": [{"id": "air", "text": "Enclosed space ventilated, atmosphere tested, enter now"}]}}]}
 
 
-def test_step_text_makes_an_agent_safety_critical(client):
+def test_step_text_makes_an_agent_safety_critical(client, approval_on):
     b = token(client, "builder1")
     r = client.post("/agents", json=ENTRY_CHECKLIST, headers=b)
     assert r.status_code == 422 and "enclosed space" in r.text
@@ -169,7 +197,7 @@ def test_step_text_makes_an_agent_safety_critical(client):
     assert saved["status"] == "awaiting_approval"
 
 
-def test_an_edit_cannot_lower_the_risk_tier(client):
+def test_an_edit_cannot_lower_the_risk_tier(client, approval_on):
     b = token(client, "builder1")
     harmless = {**ENTRY_CHECKLIST, "id": "tank2", "steps": [{**ENTRY_CHECKLIST["steps"][0], "settings": {
         "title": "Before starting", "items": [{"id": "tidy", "text": "Work area tidy"}]}}]}
@@ -180,7 +208,7 @@ def test_an_edit_cannot_lower_the_risk_tier(client):
     assert client.get("/agents/tank2", headers=b).json()["config"]["status"] == "awaiting_approval"
 
 
-def test_unapproved_safety_critical_agent_cannot_run(client):
+def test_unapproved_safety_critical_agent_cannot_run(client, approval_on):
     b, off = token(client, "builder1"), token(client, "off1")
     aid = client.post("/agents", json=ese(), headers=b).json()["id"]
     for who in (off, token(client, "master1")):
@@ -199,7 +227,7 @@ def test_stub_run_never_loads_saved_agents(client):
     assert client.post("/stub/run/stub_ese", headers=b).status_code == 200
 
 
-def test_approval_must_name_the_version_on_file(client):
+def test_approval_must_name_the_version_on_file(client, approval_on):
     """The approver names the version on file; any other version is refused."""
     m1, m2, b = token(client, "master1"), token(client, "master2"), token(client, "builder1")
     aid = client.post("/agents", json=ese(), headers=b).json()["id"]

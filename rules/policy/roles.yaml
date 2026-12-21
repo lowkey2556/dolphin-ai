@@ -14,6 +14,11 @@ approved_by: null               # TODO: who signs off the company's role setting
 
 roles: [crew, officer, chief_officer, chief_engineer, master, builder, admin]
 
+# Decided 2026-12-18: anyone on board can build agents, and a saved agent is
+# usable straight away. Set to true to make safety-critical agents wait for
+# the agent_publish approvers below before anyone can run them.
+agents_need_approval: false
+
 approvals:
   entry_permit_prepare:
     description: Prepares the enclosed space entry permit (the responsible officer for that space).
@@ -27,5 +32,5 @@ approvals:
     validity_rule_set: ese_permit_v1   # permit never valid for more than 8 hours (MSC.581(110) para 5.2)
 
   agent_publish:
-    description: Approves a safety-critical agent before anyone can use it.
+    description: Approves a safety-critical agent before anyone can use it (only when agents_need_approval is true).
     roles: [master]
