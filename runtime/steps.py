@@ -89,7 +89,8 @@ class StepRunner:
         run.outputs[step.id] = result.output
         run.last_outcome = result.outcome
         entry = {"step": step.id, "block": step.block, "outcome": result.outcome,
-                 "message": result.message, "citations": [c.model_dump() for c in result.citations]}
+                 "message": result.message, "citations": [c.model_dump() for c in result.citations],
+                 "at": datetime.now(timezone.utc).isoformat()}
         run.history.append(entry)
         self._audit(run, step.id, {**entry, "output": result.output,
                                    "by": (state.event or {}).get("by")})

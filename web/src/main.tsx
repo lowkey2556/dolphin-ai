@@ -1,15 +1,15 @@
 import {useEffect, useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {ApiError, DEMO_LOGINS, SessionEnded, example, isSenior, request,
-  type RecordView, type RunItem, type RunLists, type Session, type Summary} from './api'
+import {DEMO_LOGINS, SessionEnded, example, request, type RecordView, type RunItem, type RunLists, type Session, type Summary} from './api'
 import {Builder} from './Builder'
-import {Run} from './Run'
+import {Editor} from './Editor'
+import {Icon, agentIcon, runCode} from './icons'
+import {label} from './Run'
+import {Workspace, pillFor, type Mode} from './Workspace'
 import './style.css'
 
-const label = (text:string) => text.replaceAll('_',' ')
-const brand = <strong className="brand"><svg width="40" height="32" viewBox="0 0 40 32" aria-hidden="true">
-  <path fill="#54e0ce" d="M1 24Q8 9 19 8L16 2Q24 3 27 9Q35 10 39 17L31 16Q19 12 8 24L9 31L4 27L0 29Z"/>
-</svg>Dolphin AI</strong>
+const logo = <svg width="34" height="28" viewBox="0 0 40 32" aria-hidden="true">
+  <path fill="currentColor" d="M1 24Q8 9 19 8L16 2Q24 3 27 9Q35 10 39 17L31 16Q19 12 8 24L9 31L4 27L0 29Z"/></svg>
 const SUPERVISORS = ['officer','master','admin']
 
 function App(){
@@ -23,32 +23,30 @@ function App(){
     } catch(err){ fail((err as Error).message) }
   }
   if(user) return <Shell user={user} logout={(reason='')=>{fail(reason);login(undefined)}}/>
-  return <main className="sea"><form onSubmit={e=>{
+  return <main className="sea"><form className="login" onSubmit={e=>{
     e.preventDefault()
     const f = new FormData(e.currentTarget)
     void signIn({username:String(f.get('username')),password:String(f.get('password'))})
   }}>
-    {brand}
-    <h1>Sign in</h1>
+    <div className="brand">{logo}<span>Dolphin <i>|</i> AI</span></div>
+    <p className="tag">Safe, offline agents for every job on board.</p>
     <label>Username<input name="username" autoComplete="username" required/></label>
     <label>Password<input name="password" type="password" autoComplete="current-password" required/></label>
     {error && <p role="alert">{error}</p>}
-    <button>Open workspace →</button>
+    <button className="primary wide">Sign in <Icon name="arrow" size={16}/></button>
     {DEMO_LOGINS.length>0 && <div className="demo-logins"><small>Demo accounts (test only)</small>
-      {DEMO_LOGINS.map(d=><button type="button" key={d.username} className="quiet"
-        onClick={()=>void signIn(d)}>{d.who}</button>)}</div>}
+      {DEMO_LOGINS.map(d=><button type="button" key={d.username} onClick={()=>void signIn(d)}>{d.who}</button>)}</div>}
   </form></main>
 }
 
-type Tab = 'agents'|'build'|'inbox'|'runs'|'audit'
-type View = {tab:Tab} | {tab:'agent', record:RecordView} | {tab:'run', runId:string, from:View}
+type View = {page:'home'} | {page:'build'} | {page:'inbox'} | {page:'audit'} | {page:'draft', record:RecordView}
+  | {page:'agent', agentId:string, mode:Mode}
 
 function Shell({user,logout}:{user:Session,logout:(reason?:string)=>void}){
-  const [view,go] = useState<View>({tab:'agents'})
+  const [view,go] = useState<View>({page:'home'})
   const [waiting,count] = useState(0)
   const token = user.access_token
   const ended = (reason:string)=>logout(reason)
-  // The "Needs me" badge: permits to approve and alerts to acknowledge.
   useEffect(()=>{
     let live = true
     const check = ()=>request<RunLists>('/runs',token).then(r=>{ if(live) count(r.for_me.length) }).catch(()=>{})
@@ -56,31 +54,38 @@ function Shell({user,logout}:{user:Session,logout:(reason?:string)=>void}){
     return ()=>{live=false; clearInterval(timer)}
   },[token])
   const supervisor = user.roles.some(r=>SUPERVISORS.includes(r))
-  const tabs:[Tab,string][] = [['agents','Agents'],['build','Build'],['inbox','Needs me'],['runs','My runs'],
-    ...(supervisor ? [['audit','Audit'] as [Tab,string]] : [])]
-  const openRun = (runId:string)=>go({tab:'run',runId,from:view})
-  async function start(agentId:string){
-    try { const r = await request<{run_id:string}>('/runs',token,{config_id:agentId}); openRun(r.run_id) }
-    catch(err){ if(err instanceof SessionEnded) return ended(err.message); alert((err as Error).message) }
-  }
+  const openAgent = (agentId:string, mode:Mode = {kind:'new'}) => go({page:'agent',agentId,mode})
+  const heading = view.page==='build' ? 'Build an Agent' : view.page==='inbox' ? 'Needs Me' : view.page==='audit' ? 'Audit'
+    : view.page==='draft' ? 'New Agent' : view.page==='agent' ? label(view.agentId) : 'My Agents'
   return <>
-    <header>{brand}
-      <nav>{tabs.map(([t,name])=><button key={t} className={'tab'+(view.tab===t?' on':'')} onClick={()=>go({tab:t})}>
-        {name}{t==='inbox' && waiting>0 && <span className="badge">{waiting}</span>}</button>)}</nav>
-      <span>{user.username} · {user.roles.map(label).join(', ')}</span>
-      <button className="quiet" onClick={()=>logout()}>Sign out</button></header>
-    <main>
-      {view.tab==='agents' && <Library user={user} open={record=>go({tab:'agent',record})} start={start} ended={ended}/>}
-      {view.tab==='build' && <Builder token={token} back={()=>go({tab:'agents'})} review={record=>go({tab:'agent',record})}/>}
-      {view.tab==='agent' && <Editor key={view.record.config.id+'@'+view.record.version} record={view.record} user={user}
-        back={()=>go({tab:'agents'})} start={start} ended={ended}
-        reload={async()=>go({tab:'agent',record:await request<RecordView>('/agents/'+encodeURIComponent(view.record.config.id),token)})}/>}
-      {view.tab==='run' && <Run runId={view.runId} user={user} back={()=>go(view.from)} ended={ended}/>}
-      {view.tab==='inbox' && <Inbox user={user} openRun={openRun} open={record=>go({tab:'agent',record})} ended={ended}/>}
-      {view.tab==='runs' && <MyRuns token={token} openRun={openRun} ended={ended}/>}
-      {view.tab==='audit' && <Audit user={user} ended={ended}/>}
-    </main>
+    <header className="topbar">
+      <button className="brand" onClick={()=>go({page:'home'})}>{logo}<span>Dolphin <i>|</i> AI</span></button>
+      <span className="crumb">{view.page==='agent' ? <AgentTitle id={view.agentId} token={token}/> : heading}</span>
+      <nav>
+        <button className="ghost" onClick={()=>go({page:'build'})}><Icon name="plus" size={16}/> New Agent</button>
+        <button className={'ghost'+(view.page==='inbox'?' on':'')} onClick={()=>go({page:'inbox'})}><Icon name="bell" size={16}/> Needs me
+          {waiting>0 && <span className="badge">{waiting}</span>}</button>
+        {supervisor && <button className={'ghost'+(view.page==='audit'?' on':'')} onClick={()=>go({page:'audit'})}><Icon name="shield" size={16}/> Audit</button>}
+        <span className="avatar" title={user.roles.map(label).join(', ')}>{user.username.replace(/^dev_/,'').charAt(0).toUpperCase()}</span>
+        <span className="who"><b>{user.username}</b><small>{user.roles.map(label).join(', ')}</small></span>
+        <button className="ghost" onClick={()=>logout()}><Icon name="logout" size={16}/> Logout</button>
+      </nav>
+    </header>
+    {view.page==='home' && <Home user={user} open={openAgent} build={()=>go({page:'build'})} draft={r=>go({page:'draft',record:r})} ended={ended}/>}
+    {view.page==='build' && <div className="page narrow"><Builder token={token} back={()=>go({page:'home'})} review={record=>go({page:'draft',record})}/></div>}
+    {view.page==='draft' && <div className="page narrow"><div className="card pad"><Editor record={view.record} user={user}
+      back={()=>go({page:'home'})} start={id=>openAgent(id)} ended={ended} reload={()=>go({page:'home'})}/></div></div>}
+    {view.page==='agent' && <Workspace key={view.agentId} agentId={view.agentId} user={user} mode={view.mode}
+      go={mode=>go({page:'agent',agentId:view.agentId,mode})} home={()=>go({page:'home'})} ended={ended}/>}
+    {view.page==='inbox' && <Inbox user={user} open={openAgent} ended={ended}/>}
+    {view.page==='audit' && <Audit user={user} ended={ended}/>}
   </>
+}
+
+function AgentTitle({id,token}:{id:string,token:string}){
+  const [name,set] = useState(label(id))
+  useEffect(()=>{ request<RecordView>('/agents/'+encodeURIComponent(id),token).then(r=>set(r.config.name+' Agent')).catch(()=>{}) },[id])
+  return <>{name}</>
 }
 
 function useLoad<T>(load:()=>Promise<T>, ended:(r:string)=>void){
@@ -95,107 +100,68 @@ function useLoad<T>(load:()=>Promise<T>, ended:(r:string)=>void){
   return {data,error,reload:run}
 }
 
-function Library({user,open,start,ended}:{user:Session,open:(r:RecordView)=>void,start:(id:string)=>void,ended:(r:string)=>void}){
+const when = (iso?:string | null) => iso ? new Date(iso).toLocaleString([], {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}) : ''
+function greeting(){ const h = new Date().getHours(); return h<12 ? 'Good morning' : h<17 ? 'Good afternoon' : 'Good evening' }
+
+function Home({user,open,build,draft,ended}:{user:Session,open:(id:string,mode?:Mode)=>void,build:()=>void,
+  draft:(r:RecordView)=>void,ended:(r:string)=>void}){
   const token = user.access_token
-  const {data:agents,error,reload} = useLoad(()=>request<Summary[]>('/agents',token),ended)
+  const {data,error,reload} = useLoad(async()=>({agents:await request<Summary[]>('/agents',token),
+    runs:await request<RunLists>('/runs',token)}),ended)
   const [query,search] = useState('')
-  async function details(id:string){
-    try { open(await request<RecordView>('/agents/'+encodeURIComponent(id),token)) }
-    catch(err){ if(err instanceof SessionEnded) return ended(err.message); alert((err as Error).message) }
-  }
-  const matches = agents?.filter(a=>a.name.toLowerCase().includes(query.trim().toLowerCase()))
-  return <>
-    <div className="bar"><h1>Agents</h1>
-      <button className="quiet" onClick={()=>open(example())}>+ Training example</button></div>
-    <input type="search" aria-label="Search agents" placeholder="Search agents by name" value={query} onChange={e=>search(e.target.value)}/>
+  const [purposes,setPurposes] = useState<Record<string,string>>({})
+  useEffect(()=>{ // agent descriptions for the cards
+    data?.agents.forEach(a=>{ if(!purposes[a.id]) request<RecordView>('/agents/'+encodeURIComponent(a.id),token)
+      .then(r=>setPurposes(p=>({...p,[a.id]:r.config.purpose}))).catch(()=>{}) })
+  },[data])
+  const matches = data?.agents.filter(a=>a.name.toLowerCase().includes(query.trim().toLowerCase()))
+  const active = data?.runs.mine.filter(r=>r.status!=='finished' && r.status!=='stopped') ?? []
+  return <div className="page">
+    <div className="hero card">
+      <div><h1>{greeting()}, {user.username.replace(/^dev_/,'')}</h1>
+        <p className="muted">Pick an agent to start a job, or describe a new one in plain words.</p></div>
+      <div className="stats">
+        <div><b>{data?.agents.length ?? '–'}</b><small>Agents</small></div>
+        <div><b>{active.length}</b><small>In progress</small></div>
+        <div><b>{data?.runs.for_me.length ?? '–'}</b><small>Need you</small></div>
+      </div>
+      <button className="primary" onClick={build}><Icon name="chat" size={16}/> Build a new agent</button>
+    </div>
     {error && <p role="alert">{error} <button onClick={()=>void reload()}>Retry</button></p>}
-    {!agents && !error && <p>Loading…</p>}
-    {matches?.length===0 && <section>{agents?.length ? 'No matching agents.' : 'No agents yet. Use Build to make one.'}</section>}
-    {matches?.map(a=><div className="row" key={a.id}>
-      <b>{a.name}</b><small>v{a.version} · {label(a.risk_tier)} risk</small><mark className={'status '+a.status}>{label(a.status)}</mark>
-      <button className="quiet" onClick={()=>void details(a.id)}>Details</button>
-      <button disabled={a.status!=='published'} onClick={()=>start(a.id)}>Run ▸</button>
-    </div>)}
-  </>
+    <div className="home-grid">
+      <div>
+        <div className="bar"><h2>My Agents</h2>
+          <input className="search" type="search" aria-label="Search agents" placeholder="Search agents" value={query} onChange={e=>search(e.target.value)}/></div>
+        <div className="cards">
+          {matches?.map(a=>{const icon = agentIcon(a.name+' '+(purposes[a.id] ?? ''))
+            return <button key={a.id} className="agent-tile" onClick={()=>open(a.id)}>
+              <span className="agent-icon"><Icon name={icon} size={24}/></span>
+              <b>{a.name}</b><p>{purposes[a.id] ?? ''}</p>
+              <span className="tile-foot"><span className={'pill '+(a.risk_tier==='safety_critical'?'warn':'ok')}>{label(a.risk_tier)}</span>
+                <span className={'pill '+pillFor(a.status)}>{label(a.status)}</span><span className="go">Open <Icon name="arrow" size={14}/></span></span>
+            </button>})}
+          <button className="agent-tile add" onClick={()=>draft(example())}><span className="agent-icon"><Icon name="quiz" size={24}/></span>
+            <b>Training example</b><p>A ready-made engine room training agent to look at and save.</p></button>
+        </div>
+        {matches?.length===0 && <p className="muted">No matching agents.</p>}
+      </div>
+      <aside>
+        <div className="card pad"><h3><Icon name="bell"/> Needs you</h3>
+          {data?.runs.for_me.length ? <RunList runs={data.runs.for_me} open={open} who/> : <p className="muted">Nothing waiting for you.</p>}</div>
+        <div className="card pad"><h3><Icon name="history"/> My recent executions</h3>
+          {data?.runs.mine.length ? <RunList runs={data.runs.mine.slice(0,6)} open={open}/> : <p className="muted">No executions yet.</p>}</div>
+      </aside>
+    </div>
+  </div>
 }
 
-function Editor({record,user,back,reload,start,ended}:{record:RecordView,user:Session,back:()=>void,
-  reload:()=>void,start:(id:string)=>void,ended:(reason:string)=>void}){
-  const {config,version} = record
-  const token = user.access_token
-  const [name,rename] = useState(config.name)
-  const [settings,edit] = useState(config.steps.map(s=>JSON.stringify(s.settings,null,2)))
-  const [error,fail] = useState('')
-  const [busy,saving] = useState(false)
-  const [stale,outdated] = useState(false)
-  async function save(){
-    saving(true); fail('')
-    try {
-      const steps = config.steps.map((s,i)=>{
-        try {return {...s,settings:JSON.parse(settings[i])}}
-        catch {throw new Error('Check the JSON in step '+(i+1)+' ('+s.id+').')}
-      })
-      const path = version ? '/agents/'+encodeURIComponent(config.id)+'?version='+version : '/agents'
-      await request(path,token,{...config,name:name.trim(),steps},version?'PUT':'POST')
-      back()
-    }catch(err){
-      if(err instanceof SessionEnded) return ended(err.message)
-      outdated(err instanceof ApiError && err.status===409 && version>0)
-      fail((err as Error).message);saving(false)
-    }
-  }
-  async function decide(e:React.FormEvent<HTMLFormElement>){
-    e.preventDefault()
-    const f = new FormData(e.currentTarget)
-    const approve = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value')!=='reject'
-    saving(true); fail('')
-    try {
-      await request('/agents/'+encodeURIComponent(config.id)+'/approve',token,
-        {version,approve,note:String(f.get('note') ?? ''),pin:String(f.get('pin') ?? '') || null})
-      reload()
-    } catch(err){ if(err instanceof SessionEnded) return ended(err.message); fail((err as Error).message); saving(false) }
-  }
-  const approver = config.status==='awaiting_approval' && version>0 && user.roles.some(r=>['master','admin'].includes(r))
-  return <>
-    <button className="link" disabled={busy} onClick={back}>← Agents</button>
-    <div className="bar"><h1>{version?'Agent details':'New agent'}</h1><mark className={'status '+config.status}>{label(config.status)}</mark></div>
-    <section>
-      <label>Agent name<input disabled={busy} value={name} onChange={e=>rename(e.target.value)}/></label>
-      <p>{config.purpose}</p>
-      <small>For {config.roles_allowed.map(label).join(', ')} · {label(config.risk_tier)} risk {version?'· v'+version:''}</small>
-      {config.rule_sets.length>0 && <p>Rule sets • {config.rule_sets.join(', ')}</p>}
-      {version>0 && config.status==='published' && <p><button onClick={()=>start(config.id)}>Run this agent ▸</button></p>}
-    </section>
-    {approver && <form className="step approve" onSubmit={decide}>
-      <b>This safety-critical agent waits for your approval.</b>
-      <label>Note<input name="note" placeholder="Optional"/></label>
-      {isSenior(user.roles) && <label className="pin">Your PIN<input name="pin" type="password" inputMode="numeric" required/></label>}
-      <div className="actions"><button disabled={busy} value="approve">Approve and publish</button>
-        <button disabled={busy} className="danger" value="reject">Send back</button></div>
-    </form>}
-    <h2>Workflow</h2>
-    {config.steps.map((s,i)=><details key={s.id}>
-      <summary>{i+1}. {label(s.block)} <small> / {s.id}</small></summary>
-      <label>Settings (JSON)<textarea spellCheck={false} disabled={busy} value={settings[i]}
-        onChange={e=>edit(settings.map((v,j)=>i===j?e.target.value:v))}/></label>
-      {s.wait!=null && <pre>{JSON.stringify(s.wait,null,2)}</pre>}
-      <small>{!s.next?'End of workflow':typeof s.next==='string'?'Next → '+s.next:'Pass → '+s.next.pass+' · Fail → '+s.next.fail}</small>
-    </details>)}
-    {error && <p role="alert">{error}{stale && <> <button onClick={reload}>Load latest version</button></>}</p>}
-    <button disabled={busy||!name.trim()} onClick={save}>{version ? 'Save changes' : 'Save agent'}</button>
-  </>
+function RunList({runs,open,who}:{runs:RunItem[],open:(id:string,mode?:Mode)=>void,who?:boolean}){
+  return <>{runs.map(r=><button key={r.run_id} className="recent-row" onClick={()=>open(r.agent_id,{kind:'run',runId:r.run_id})}>
+    <span><b>{runCode(r.agent_name,r.run_id)}</b><small>{r.agent_name}{who && r.owner ? ' · '+r.owner : ''} · {when(r.started_at)}</small></span>
+    <span className={'pill '+pillFor(r.status)}>{label(r.status)}</span></button>)}</>
 }
 
-function RunRows({runs,openRun,owner}:{runs:RunItem[],openRun:(id:string)=>void,owner?:boolean}){
-  return <>{runs.map(r=><button className="row" key={r.run_id} onClick={()=>openRun(r.run_id)}>
-    <b>{r.agent_name}</b>
-    <small>{owner && r.owner ? r.owner+' · ' : ''}{r.current_step ? label(r.current_step) : ''}
-      {r.started_at ? ' · '+new Date(r.started_at).toLocaleString() : ''}</small>
-    <mark className={'status '+r.status}>{label(r.status)}</mark> ›
-  </button>)}</>
-}
-
-function Inbox({user,openRun,open,ended}:{user:Session,openRun:(id:string)=>void,open:(r:RecordView)=>void,ended:(r:string)=>void}){
+function Inbox({user,open,ended}:{user:Session,open:(id:string,mode?:Mode)=>void,ended:(r:string)=>void}){
   const token = user.access_token
   const {data,error,reload} = useLoad(async()=>{
     const runs = await request<RunLists>('/runs',token)
@@ -204,30 +170,19 @@ function Inbox({user,openRun,open,ended}:{user:Session,openRun:(id:string)=>void
   },ended)
   useEffect(()=>{ const t = setInterval(()=>void reload(),8000); return ()=>clearInterval(t) },[])
   const approver = user.roles.some(r=>['master','admin'].includes(r))
-  async function details(id:string){ open(await request<RecordView>('/agents/'+encodeURIComponent(id),token)) }
-  return <>
+  return <div className="page narrow">
     <div className="bar"><h1>Needs me</h1><button className="quiet" onClick={()=>void reload()}>Refresh</button></div>
     {error && <p role="alert">{error}</p>}
-    {data && data.runs.length===0 && !(approver && data.agents.length) && <section>Nothing waiting for you.</section>}
-    {data && data.runs.length>0 && <><h2>Permits and alerts</h2><RunRows runs={data.runs} openRun={openRun} owner/></>}
-    {approver && data && data.agents.length>0 && <><h2>Agents to approve</h2>
-      {data.agents.map(a=><button className="row" key={a.id} onClick={()=>void details(a.id)}>
-        <b>{a.name}</b><small>v{a.version} · {label(a.risk_tier)} risk</small><mark className="status awaiting_approval">review</mark> ›</button>)}</>}
-  </>
-}
-
-function MyRuns({token,openRun,ended}:{token:string,openRun:(id:string)=>void,ended:(r:string)=>void}){
-  const {data,error} = useLoad(()=>request<RunLists>('/runs',token),ended)
-  return <>
-    <div className="bar"><h1>My runs</h1></div>
-    {error && <p role="alert">{error}</p>}
-    {data?.mine.length===0 && <section>No runs yet. Open Agents and press Run.</section>}
-    {data && <RunRows runs={data.mine} openRun={openRun}/>}
-  </>
+    <div className="card pad"><h3><Icon name="alert"/> Permits and alerts</h3>
+      {data?.runs.length ? <RunList runs={data.runs} open={open} who/> : <p className="muted">Nothing waiting for you.</p>}</div>
+    {approver && data && data.agents.length>0 && <div className="card pad"><h3><Icon name="shield"/> Agents to approve</h3>
+      {data.agents.map(a=><button className="recent-row" key={a.id} onClick={()=>open(a.id,{kind:'details'})}>
+        <span><b>{a.name}</b><small>v{a.version} · {label(a.risk_tier)} risk</small></span><span className="pill warn">review</span></button>)}</div>}
+  </div>
 }
 
 type AuditRow = {id:number, action:string, run_id:string | null, user_id:string, agent_id:string, step:string, at:string, payload:any}
-type LogRow = {id:number, action:string, target:string, username:string, factor:string, at?:string, created_at?:string, detail:any}
+type LogRow = {id:number, action:string, target:string, username:string, factor:string, at?:string, detail:any}
 
 function Audit({user,ended}:{user:Session,ended:(r:string)=>void}){
   const token = user.access_token
@@ -237,21 +192,23 @@ function Audit({user,ended}:{user:Session,ended:(r:string)=>void}){
   const [chain,check] = useState('')
   const admin = user.roles.includes('admin')
   const latest = rows ? [...rows].reverse().slice(0,150) : []
-  return <>
+  return <div className="page">
     <div className="bar"><h1>Audit</h1>
-      {admin && <button className="quiet" onClick={async()=>{
-        const r = await request<{ok:boolean,message:string}>('/audit/verify',token); check((r.ok?'✓ ':'✗ ')+r.message)}}>Verify the hash chain</button>}</div>
-    <p><small>Every build, save, approval and run step, newest first. Each row carries the hash of the row before it, so a changed or deleted row breaks the chain.</small></p>
+      {admin && <button className="primary" onClick={async()=>{
+        const r = await request<{ok:boolean,message:string}>('/audit/verify',token); check((r.ok?'✓ ':'✗ ')+r.message)}}>
+        <Icon name="shield" size={16}/> Verify the hash chain</button>}</div>
+    <p className="muted">Every build, save, approval and run step, newest first. Each row carries the hash of the row before it, so a changed or deleted row breaks the chain.</p>
     {chain && <p className={chain.startsWith('✓')?'ok':''} role="status">{chain}</p>}
     {error && <p role="alert">{error}</p>}
-    {readsLog && log && log.length>0 && <details open><summary>Approval log ({log.length})</summary><table className="audit"><tbody>
-      {log.slice(0,50).map(l=><tr key={l.id}><td>{label(l.action)}</td><td>{l.username}</td><td>{l.target}</td><td>{l.factor}</td>
-        <td>{new Date(l.created_at ?? l.at ?? '').toLocaleString()}</td></tr>)}</tbody></table></details>}
-    <table className="audit"><thead><tr><th>When</th><th>Action</th><th>Agent</th><th>Step</th><th>User</th><th>What</th></tr></thead><tbody>
-      {latest.map(r=><tr key={r.id}><td>{new Date(r.at).toLocaleString()}</td><td>{label(r.action)}</td><td>{r.agent_id}</td>
+    {readsLog && log && log.length>0 && <div className="card pad"><h3>Approval log ({log.length})</h3><table className="grid"><thead>
+      <tr><th>Action</th><th>By</th><th>Target</th><th>Confirmed with</th><th>When</th></tr></thead><tbody>
+      {log.slice(0,50).map(l=><tr key={l.id}><td>{label(l.action)}</td><td>{l.username}</td><td>{l.target.slice(0,12)}</td><td>{l.factor}</td>
+        <td>{when(l.at)}</td></tr>)}</tbody></table></div>}
+    <div className="card pad"><h3>Audit trail</h3><table className="grid"><thead><tr><th>When</th><th>Action</th><th>Agent</th><th>Step</th><th>User</th><th>What</th></tr></thead><tbody>
+      {latest.map(r=><tr key={r.id}><td>{when(r.at)}</td><td>{label(r.action)}</td><td>{r.agent_id}</td>
         <td>{r.step}</td><td>{r.user_id}</td><td>{r.payload?.message ?? r.payload?.outcome ?? ''}</td></tr>)}
-    </tbody></table>
-  </>
+    </tbody></table></div>
+  </div>
 }
 
 createRoot(document.getElementById('root')!).render(<App/>)

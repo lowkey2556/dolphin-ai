@@ -52,7 +52,7 @@ export function example():RecordView {
 }
 
 export type Citation = {doc_id:string, section:string, page:number | null, quote:string}
-export type HistoryEntry = {step:string, block:string, outcome:string, message:string, citations:Citation[]}
+export type HistoryEntry = {step:string, block:string, outcome:string, message:string, citations:Citation[], at?:string}
 export type Field = {name:string, label:string, type:string, unit?:string, choices?:string[], required?:boolean}
 export type Prompt = {kind?:'input'|'wait', step?:string, block?:string, for_event?:string, timeout_min?:number | null,
   fields?:Field[], errors?:string[], title?:string, items?:{id:string,text:string,required?:boolean}[],
