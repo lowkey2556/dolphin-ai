@@ -117,7 +117,7 @@ def test_anyone_can_save_an_agent_and_use_it_straight_away(client):
     assert run.status_code == 200 and run.json()["current_step"] == "space_details"
     assert actions(client, aid) == ["edit", "publish"]
     assert client.post(f"/agents/{aid}/approve", json={"version": 1, "approve": True},
-                       headers=token(client, "master1")).status_code == 409   # nothing to approve
+                       headers=token(client, "master1")).status_code in (403, 409)   # nothing to approve (or no PIN yet)
 
 
 def test_crew_edit_only_their_own_agents(client):

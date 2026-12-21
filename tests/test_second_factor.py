@@ -20,7 +20,7 @@ DEVICE = {"X-Device-Id": "bridge-tablet-2", "User-Agent": "dolphin-test"}
 
 
 @pytest.fixture
-def client(db, monkeypatch):
+def client(db, monkeypatch, approval_on):   # these tests approve agents, so approval is on
     monkeypatch.setenv("DOLPHIN_ALLOW_DRAFT_RULE_SETS", "1")
     for name, roles in USERS.items():
         create_user(name, f"pw-{name}-123", roles, pin=PIN)
