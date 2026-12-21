@@ -27,6 +27,7 @@ section,details,.row{padding:20px;background:white;border:1px solid #d6e3e8;bord
 small{color:#50697b;font-weight:400}
 mark{background:#d9f4ed;color:#075855;border-radius:20px;padding:4px 12px;font-size:14px;text-transform:capitalize}
 summary{text-transform:capitalize}
+summary small{text-transform:none}
 details label{margin-top:18px}
 [role=alert]{background:#ffe7de;color:#862e14;border-radius:8px;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:600px){header span{order:3;width:100%}.row b{width:100%}main{padding-top:22px}}
