@@ -46,7 +46,7 @@ export function Workspace({agentId,user,mode,go,home,ended}:{agentId:string,user
   return <div className="workspace">
     <aside className="side">
       <button className="back" onClick={home}><Icon name="back" size={16}/> Back to agents</button>
-      <div className="agent-card"><span className="agent-icon"><Icon name={icon} size={26}/></span>
+      <div className={"agent-card hue-"+icon}><span className={"agent-icon hue-"+icon}><Icon name={icon} size={26}/></span>
         <b>{agent.name}</b><p>{agent.purpose}</p></div>
       <nav className="side-nav">
         <button className={mode.kind==='new'||mode.kind==='run'?'on':''} onClick={()=>go({kind:'new'})}><Icon name="plus"/>New Execution</button>
@@ -86,7 +86,7 @@ function StatusDot({status}:{status:string}){
 
 function Banner({agent,icon,heading,sub,children}:{agent:Agent,icon:string,heading:string,sub?:string,children?:React.ReactNode}){
   return <div className="banner">
-    <span className="agent-icon big"><Icon name={icon} size={30}/></span>
+    <span className={"agent-icon big hue-"+icon}><Icon name={icon} size={30}/></span>
     <div className="banner-text"><h1>{heading}</h1><p>{sub ?? agent.purpose}</p></div>
     <ShipArt/>
     {children}
@@ -238,7 +238,7 @@ function Summary({run,agent,icon,code,again,token}:{run:RunView,agent:Agent,icon
   ].filter(Boolean).join(' ')
   return <>
     <div className="banner summary-banner">
-      <span className="agent-icon big"><Icon name={icon} size={30}/></span>
+      <span className={"agent-icon big hue-"+icon}><Icon name={icon} size={30}/></span>
       <div className="banner-text"><h1><span className="code-h">{code}</span> <span className={'pill '+badge[0]}>{badge[1]}</span></h1>
         <p>{agent.name}{first && Object.values(first)[0] ? ' — '+String(Object.values(first)[0]) : ''}</p></div>
       <ShipArt/>
@@ -273,7 +273,7 @@ function Summary({run,agent,icon,code,again,token}:{run:RunView,agent:Agent,icon
           return <div key={s.id} className="card pad"><h3><Icon name="check"/> {String(s.settings.title ?? title(s.id))}</h3>
             <ul className="checks">{items.map(it=>{const ok = out.ticked?.includes(it.id)
               return <li key={it.id} className={ok?'':'bad'}><span className={'dot '+(ok?'ok':'bad')}><Icon name={ok?'check':'cross'} size={12}/></span>{it.text}</li>})}</ul></div>})}
-        <div className="card pad ai-summary"><span className="agent-icon"><Icon name="chat" size={22}/></span>
+        <div className="card pad ai-summary"><span className="agent-icon hue-chat"><Icon name="chat" size={22}/></span>
           <div><b>Dolphin AI — Summary</b><p>{said}</p><small className="muted">Written from the recorded steps by plain rules; no AI model decides any result.</small></div></div>
       </div>
       <div>
@@ -345,7 +345,7 @@ function AskDolphin({agent,token,ended}:{agent:Agent,token:string,ended:(r:strin
     finally { working(false) }
   }
   return <div className="card pad ask">
-    <h3><span className="agent-icon small"><Icon name="chat" size={16}/></span> Ask Dolphin</h3>
+    <h3><span className="agent-icon small hue-chat"><Icon name="chat" size={16}/></span> Ask Dolphin</h3>
     <p className="muted">Ask about any step: its purpose, how to do it, or what the procedure says.</p>
     <form onSubmit={ask} className="ask-form"><input value={q} onChange={e=>setQ(e.target.value)} placeholder="e.g. Should the fans run during gas testing?"/>
       <button className="primary" disabled={busy} aria-label="Ask"><Icon name="send" size={16}/></button></form>
@@ -360,7 +360,7 @@ function Capabilities({agent}:{agent:Agent}){
   const blocks = [...new Set(agent.steps.map(s=>s.block))]
   return <div className="card pad"><h3>Agent Capabilities</h3>
     {blocks.map(b=>{const [i,t,d] = BLOCK_TEXT[b] ?? ['clipboard',label(b),'']
-      return <div key={b} className="cap"><span className="cap-icon"><Icon name={i} size={18}/></span><div><b>{t}</b><small>{d}</small></div></div>})}
+      return <div key={b} className="cap"><span className={"cap-icon cap-"+b}><Icon name={i} size={18}/></span><div><b>{t}</b><small>{d}</small></div></div>})}
   </div>
 }
 

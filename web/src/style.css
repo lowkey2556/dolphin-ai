@@ -260,4 +260,45 @@ mark{background:var(--sunk);color:var(--ink-2);border:1px solid var(--line);bord
 .chk{display:inline-flex;vertical-align:-2px}
 .chk.ok{color:var(--ok)}.chk.bad{color:var(--bad)}
 .code-h{font-family:var(--mono);font-weight:600;letter-spacing:.02em}
-.recent-row span:first-child{align-items:flex-start}
+.recent-row span:first-child{align-items:flex-start;flex:1;min-width:0}
+.recent-row small{max-width:100%}
+.recent-row .pill{flex:none}
+
+/* colour that means something: each kind of job has its own hue, used on its icon and its page */
+.hue-engine{--h:#1f6fd1;--hl:#e6f0fc}
+.hue-space{--h:#0f8a80;--hl:#e0f4f1}
+.hue-fire{--h:#d0412b;--hl:#fde9e5}
+.hue-galley{--h:#2f8f46;--hl:#e5f4e8}
+.hue-lifeboat{--h:#d9730d;--hl:#fdefe1}
+.hue-quiz{--h:#6b52c8;--hl:#efebfb}
+.hue-clipboard{--h:#3d5a80;--hl:#e8eef6}
+.hue-chat{--h:#1f6fd1;--hl:#e6f0fc}
+.agent-icon[class*="hue-"]{background:var(--hl);color:var(--h);border-color:transparent}
+.agent-icon.big[class*="hue-"]{background:#fff;color:var(--h);border:1px solid var(--line)}
+.agent-tile:hover{border-color:var(--blue)}
+.agent-card[class*="hue-"]{border-top:3px solid var(--h)}
+.hero{background:#eaf3fc;border:1px solid #d6e6f7;border-radius:12px;padding:24px 28px}
+.stats div b{color:var(--blue)}
+.stats .s-teal b{color:#0f8a80}
+.stats div.lead b{color:var(--warn)}
+.banner{background:linear-gradient(90deg,#fff 0%,#f1f7fd 60%);}
+.side-nav button.on{background:var(--blue-l);color:var(--blue-d);box-shadow:none}
+.side-nav button.on .icon{color:var(--blue)}
+.tabs button.on{color:var(--blue-d)}
+.ai-summary{background:#eef5fd;border-color:#d6e6f7}
+.ai-summary b{color:var(--blue-d)}
+.what-you-get{background:#eef5fd;border:1px solid #d6e6f7;border-radius:8px;padding:16px}
+.what-you-get b{color:var(--blue-d)}
+.cap-icon{border-color:transparent}
+.cap-ask_inputs{background:#e6f0fc;color:#1f6fd1}
+.cap-checklist{background:#e5f4e8;color:#2f8f46}
+.cap-search_docs{background:#efebfb;color:#6b52c8}
+.cap-rule_check{background:#e0f4f1;color:#0f8a80}
+.cap-approval{background:#e8eef6;color:#3d5a80}
+.cap-escalate{background:#fdefe1;color:#d9730d}
+.cap-quiz{background:#efebfb;color:#6b52c8}
+.cap-template{background:#fde9e5;color:#c23b22}
+.doc-row svg{color:var(--bad)}
+.num{background:var(--blue-l);border-color:transparent;color:var(--blue-d)}
+.stepper .num{background:#fff;border-color:var(--line-2);color:var(--muted)}
+.stepper li.done .num,.stepper li.now .num{background:var(--blue);border-color:var(--blue);color:#fff}

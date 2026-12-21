@@ -119,8 +119,8 @@ function Home({user,open,build,draft,ended}:{user:Session,open:(id:string,mode?:
       <div><h1>Agents</h1>
         <p className="muted">Shipboard jobs, guided step by step and recorded for the log</p></div>
       <div className="stats">
-        <div><b>{data?.agents.length ?? '–'}</b><small>Agents</small></div>
-        <div><b>{active.length}</b><small>In progress</small></div>
+        <div className="s-blue"><b>{data?.agents.length ?? '–'}</b><small>Agents</small></div>
+        <div className="s-teal"><b>{active.length}</b><small>In progress</small></div>
         <div className={data?.runs.for_me.length ? 'lead' : ''}><b>{data?.runs.for_me.length ?? '–'}</b><small>Waiting on you</small></div>
       </div>
       <button className="primary" onClick={build}><Icon name="chat" size={16}/> Build an agent</button>
@@ -133,12 +133,12 @@ function Home({user,open,build,draft,ended}:{user:Session,open:(id:string,mode?:
         <div className="cards">
           {matches?.map(a=>{const icon = agentIcon(a.name+' '+(purposes[a.id] ?? ''))
             return <button key={a.id} className="agent-tile" onClick={()=>open(a.id)}>
-              <span className="agent-icon"><Icon name={icon} size={24}/></span>
+              <span className={"agent-icon hue-"+icon}><Icon name={icon} size={24}/></span>
               <b>{a.name}</b><p>{purposes[a.id] ?? ''}</p>
               <span className="tile-foot">{a.risk_tier==='safety_critical' && <span className="pill warn">Safety critical</span>}
                 {a.status!=='published' && <span className={'pill '+pillFor(a.status)}>{label(a.status)}</span>}</span>
             </button>})}
-          <button className="agent-tile add" onClick={()=>draft(example())}><span className="agent-icon"><Icon name="quiz" size={24}/></span>
+          <button className="agent-tile add" onClick={()=>draft(example())}><span className="agent-icon hue-quiz"><Icon name="quiz" size={24}/></span>
             <b>Training example</b><p>A ready-made engine room training agent to look at and save.</p></button>
         </div>
         {matches?.length===0 && <p className="muted">No matching agents.</p>}
