@@ -41,7 +41,6 @@ pre{font:12.5px/1.5 Consolas,monospace;white-space:pre-wrap;overflow:auto;backgr
 .sea{min-height:100dvh;display:grid;place-items:center;background:radial-gradient(ellipse at 85% 110%,#2a8fd6 0,transparent 55%),linear-gradient(160deg,#0b2540,#103e66)}
 .login{width:min(92vw,380px);background:#fff;border-radius:18px;padding:30px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
 .login .brand{display:flex;align-items:center;gap:10px;font-size:24px;font-weight:700;color:var(--navy)}
-.login .brand svg{color:var(--blue)}
 .brand i{font-style:normal;color:#9db4c9;font-weight:400}
 .tag{color:var(--muted);margin:4px 0 22px}
 .demo-logins{margin-top:20px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -49,9 +48,8 @@ pre{font:12.5px/1.5 Consolas,monospace;white-space:pre-wrap;overflow:auto;backgr
 .demo-logins button{background:var(--blue-l);color:var(--blue-d);font-size:13px;padding:8px}
 
 /* top bar */
-.topbar{display:flex;align-items:center;gap:14px;padding:10px 22px;background:linear-gradient(90deg,#ffffff,#eaf3ff);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.topbar{display:flex;align-items:center;gap:14px;padding:10px 22px;background:linear-gradient(90deg,#d9ecfb,#eef6fd 55%,#f7fbff);border-bottom:1px solid #cfe2f3;position:sticky;top:0;z-index:5}
 .topbar .brand{background:none;color:var(--navy);font-size:20px;padding:4px 6px;gap:8px}
-.topbar .brand svg{color:var(--blue)}
 .crumb{font-weight:600;color:var(--navy);border-left:1px solid #c9d6e2;padding-left:14px;margin-right:auto;text-transform:capitalize}
 .topbar nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .ghost{background:#fff;color:var(--ink);border:1px solid var(--line);padding:7px 12px;font-size:14px;position:relative}
@@ -220,3 +218,12 @@ mark{background:var(--blue-l);color:var(--blue-d);border-radius:20px;padding:2px
 @media(max-width:1100px){.workspace,.workspace:has(.run-layout),.workspace:has(.summary-grid){grid-template-columns:1fr}.side{position:static}
   .run-layout,.summary-grid,.home-grid{grid-template-columns:1fr}.who{display:none}}
 @media print{.topbar,.side,.tabs,.banner-actions,.right{display:none}.workspace{display:block}.summary-grid{grid-template-columns:1fr}}
+
+/* logo */
+.logo{display:inline-flex;align-items:center;gap:14px;margin-right:4px}
+.logo-dolphin{position:relative;display:inline-flex}
+.logo-bubble{position:absolute;right:-11px;top:-8px;color:#0f2a43;background:#fff;border-radius:4px}
+.brand{gap:10px}
+.brand i{color:#0f2a43;font-style:normal;font-weight:700;margin:0 2px}
+.brand em{color:var(--blue);font-style:normal}
+.topbar .brand span:last-child,.login .brand>span:last-child{font-weight:700}

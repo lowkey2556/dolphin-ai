@@ -3,13 +3,12 @@ import {createRoot} from 'react-dom/client'
 import {DEMO_LOGINS, SessionEnded, example, request, type RecordView, type RunItem, type RunLists, type Session, type Summary} from './api'
 import {Builder} from './Builder'
 import {Editor} from './Editor'
-import {Icon, agentIcon, runCode} from './icons'
+import {Icon, Logo, agentIcon, runCode} from './icons'
 import {label} from './Run'
 import {Workspace, pillFor, type Mode} from './Workspace'
 import './style.css'
 
-const logo = <svg width="34" height="28" viewBox="0 0 40 32" aria-hidden="true">
-  <path fill="currentColor" d="M1 24Q8 9 19 8L16 2Q24 3 27 9Q35 10 39 17L31 16Q19 12 8 24L9 31L4 27L0 29Z"/></svg>
+const logo = <Logo/>
 const SUPERVISORS = ['officer','master','admin']
 
 function App(){
@@ -28,7 +27,7 @@ function App(){
     const f = new FormData(e.currentTarget)
     void signIn({username:String(f.get('username')),password:String(f.get('password'))})
   }}>
-    <div className="brand">{logo}<span>Dolphin <i>|</i> AI</span></div>
+    <div className="brand">{logo}<span>Dolphin <i>|</i> <em>AI</em></span></div>
     <p className="tag">Safe, offline agents for every job on board.</p>
     <label>Username<input name="username" autoComplete="username" required/></label>
     <label>Password<input name="password" type="password" autoComplete="current-password" required/></label>
@@ -59,7 +58,7 @@ function Shell({user,logout}:{user:Session,logout:(reason?:string)=>void}){
     : view.page==='draft' ? 'New Agent' : view.page==='agent' ? label(view.agentId) : 'My Agents'
   return <>
     <header className="topbar">
-      <button className="brand" onClick={()=>go({page:'home'})}>{logo}<span>Dolphin <i>|</i> AI</span></button>
+      <button className="brand" onClick={()=>go({page:'home'})}>{logo}<span>Dolphin <i>|</i> <em>AI</em></span></button>
       <span className="crumb">{view.page==='agent' ? <AgentTitle id={view.agentId} token={token}/> : heading}</span>
       <nav>
         <button className="ghost" onClick={()=>go({page:'build'})}><Icon name="plus" size={16}/> New Agent</button>

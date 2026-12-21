@@ -8,6 +8,7 @@
     "test:e2e": "node --test tests/*.test.mjs"
   },
   "dependencies": {
+    "@mdi/js": "^7.4.47",
     "lucide-react": "^1.94.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"

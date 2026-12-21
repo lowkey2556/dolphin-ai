@@ -1,7 +1,8 @@
 // Symbols come from Lucide (lucide.dev, ISC licence). They are bundled into the app, so no network is needed.
 import {AlertTriangle, ArrowRight, Bell, BookOpen, Check, ChevronLeft, ClipboardCheck, Cog, Copy, Download, FileText, Flame,
-  History, Info, LifeBuoy, LogOut, MessageCircleQuestion, MessageSquare, Play, Plus, Printer, Search, Send, ShieldCheck,
+  History, Info, MessageSquareMore, LifeBuoy, LogOut, MessageCircleQuestion, MessageSquare, Play, Plus, Printer, Search, Send, ShieldCheck,
   SlidersHorizontal, User, Utensils, Warehouse, X, type LucideIcon} from 'lucide-react'
+import {mdiDolphin} from '@mdi/js'
 
 const icons:Record<string,LucideIcon> = {
   engine:Cog, lifeboat:LifeBuoy, fire:Flame, galley:Utensils, space:Warehouse, quiz:MessageCircleQuestion,
@@ -51,4 +52,20 @@ export function ShipArt(){
     {[0,1,2,3].map(i=><rect key={i} x={104+i*20} y={48} width={16} height={8} fill={['#2e86c1','#16a085','#e67e22','#8e44ad'][i]}/>)}
     <path d="M0 96c20-4 40 4 60 0s40-4 60 0 40 4 60 0 40-4 60 0 40 4 80 0v14H0z" fill="#0d4a7e" opacity=".55"/>
   </svg>
+}
+
+/** The Dolphin AI mark: a dolphin (Material Design Icons) with a chat bubble (Lucide), and a ship's bow. */
+export function Logo({size=38}:{size?:number}){
+  return <span className="logo" aria-hidden="true">
+    <span className="logo-dolphin">
+      <svg width={size} height={size} viewBox="0 0 24 24"><path fill="#0f2a43" d={mdiDolphin}/></svg>
+      <MessageSquareMore className="logo-bubble" size={Math.round(size*.45)} strokeWidth={2.2}/>
+    </span>
+    <svg className="logo-bow" width={size*.8} height={size} viewBox="0 0 20 26">
+      <rect x="6.5" y="1" width="7" height="3" rx=".6" fill="#0f2a43"/>
+      <path d="M2 5h16l-1 5H3z" fill="#0f2a43"/>
+      <path d="M2 11h7.4v13.5L4 18.5z" fill="#1f6fd1"/>
+      <path d="M10.6 11H18l-2 7.5-5.4 6z" fill="#1559ad"/>
+    </svg>
+  </span>
 }
