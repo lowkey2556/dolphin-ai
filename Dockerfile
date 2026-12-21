@@ -27,6 +27,7 @@ COPY fakeruntime fakeruntime
 COPY db db
 COPY configs configs
 COPY scripts scripts
+COPY demo demo
 COPY tests tests
 
 EXPOSE 8000
