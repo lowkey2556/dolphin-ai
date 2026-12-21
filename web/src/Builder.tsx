@@ -118,8 +118,8 @@ function DraftCard({draft,errors,review}:{draft:Agent,errors:string[],review:()=
     {errors.length>0
       ? <p role="alert">This draft can't be saved yet:{'\n'+errors.join('\n')}</p>
       : <>
-        <p>{critical ? 'Safety-critical: after saving, it waits for approval before anyone can use it.'
-          : 'Low risk: saving publishes it.'} Nothing is saved until you review it.</p>
+        <p>{critical ? 'Safety-critical: its safety limits come only from approved rule sets, and every run is audited.'
+          : 'Low risk.'} Saving makes it ready to use. Nothing is saved until you review it.</p>
         <button onClick={review}>Review and save →</button>
       </>}
   </section>

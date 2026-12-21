@@ -260,9 +260,46 @@ def _get_run(run_id: str):
 @app.get("/runs/{run_id}")
 def get_run(run_id: str, user: User = Depends(current_user)) -> dict:
     run = _get_run(run_id)
-    if run.user_id != str(user.id) and not set(user.roles) & set(SUPERVISORS):
+    if run.user_id != str(user.id) and not set(user.roles) & set(SUPERVISORS) and not _waits_on(run, user):
         raise HTTPException(403, "not your run")
     return run.view()
+
+
+def _waits_on(run, user: User) -> bool:
+    """True if this paused run needs a decision from this user (not the person running it)."""
+    if run.user_id == str(user.id) or run.current is None:
+        return False
+    step = next((s for s in run.config.steps if s.id == run.current), None)
+    if step is None:
+        return False
+    if run.status == "waiting_input" and step.block == "approval":
+        return bool(set(user.roles) & set(run.prompt.get("approver_roles", [])))
+    if run.status == "waiting_event" and step.wait and step.wait.for_event == "escalation_ack":
+        return bool(set(user.roles) & (set(step.settings.get("to_roles", [])) | set(SUPERVISORS)))
+    return False
+
+
+@app.get("/runs")
+def list_runs(user: User = Depends(current_user)) -> dict:
+    """My recent runs, and runs paused for my decision (permits to approve, alerts to acknowledge)."""
+    from runtime.runner import snapshot
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT r.state, (SELECT min(a.at) FROM audit_log a WHERE a.run_id = r.run_id) AS started_at,"
+            " u.username AS owner FROM run_checkpoints r"
+            " LEFT JOIN users u ON u.id::text = r.state->>'user_id'"
+            " ORDER BY started_at DESC NULLS LAST LIMIT 500").fetchall()
+    mine, for_me = [], []
+    for row in rows:
+        run = snapshot.validate_python(row["state"])
+        item = {"run_id": run.run_id, "agent_id": run.config.id, "agent_name": run.config.name,
+                "status": run.status, "current_step": run.current, "message": run.message,
+                "owner": row["owner"], "started_at": row["started_at"]}
+        if run.user_id == str(user.id) and len(mine) < 30:
+            mine.append(item)
+        elif _waits_on(run, user):
+            for_me.append(item)
+    return {"mine": mine, "for_me": for_me}
 
 
 @app.post("/runs/{run_id}/events")

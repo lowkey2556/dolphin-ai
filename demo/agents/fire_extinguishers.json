@@ -1,0 +1,84 @@
+{
+ "schema_version": "1.0",
+ "id": "monthly_fire_extinguisher_check",
+ "name": "Monthly fire extinguisher check (deck 2)",
+ "purpose": "Make an agent for the monthly fire extinguisher check on deck 2",
+ "roles_allowed": [
+  "crew",
+  "officer",
+  "chief_officer"
+ ],
+ "knowledge_tags": [
+  "inspection",
+  "rescue"
+ ],
+ "rule_sets": [],
+ "risk_tier": "low",
+ "status": "draft",
+ "steps": [
+  {
+   "id": "space_details",
+   "block": "ask_inputs",
+   "settings": {
+    "fields": [
+     {
+      "name": "space_name",
+      "label": "Space name",
+      "type": "text"
+     },
+     {
+      "name": "fire_extinguishers",
+      "label": "Number of fire extinguishers",
+      "type": "number"
+     }
+    ]
+   },
+   "next": "checklist",
+   "wait": null
+  },
+  {
+   "id": "checklist",
+   "block": "checklist",
+   "settings": {
+    "title": "Monthly fire extinguisher check",
+    "items": [
+     {
+      "id": "fire_extinguishers_checked",
+      "text": "All fire extinguishers checked",
+      "source_tag": "inspection"
+     },
+     {
+      "id": "pressure_gauge",
+      "text": "Pressure gauge on all fire extinguishers is within limits",
+      "source_tag": "inspection"
+     },
+     {
+      "id": "hose_length",
+      "text": "Hose length is correct for each extinguisher",
+      "source_tag": "inspection"
+     },
+     {
+      "id": "no_obstructions",
+      "text": "No obstructions or damage to fire extinguishers",
+      "source_tag": "inspection"
+     }
+    ]
+   },
+   "next": "template",
+   "wait": null
+  },
+  {
+   "id": "template",
+   "block": "template",
+   "settings": {
+    "template_id": "inspection_record",
+    "fields_from": [
+     "space_details",
+     "checklist"
+    ]
+   },
+   "next": null,
+   "wait": null
+  }
+ ]
+}

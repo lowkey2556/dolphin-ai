@@ -31,7 +31,9 @@ services:
       db: {condition: service_healthy}
 
   web:
-    build: ./web
+    build:
+      context: ./web
+      args: {VITE_DEMO: "1"}   # DEV/DEMO ONLY: test-login buttons on the sign-in screen
     environment:
       API_URL: http://api:8000   # where nginx forwards /api/ requests
     ports: ["8080:80"]

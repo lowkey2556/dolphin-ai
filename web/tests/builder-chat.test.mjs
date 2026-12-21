@@ -44,7 +44,7 @@ async function signedIn(reply){
   await page.getByLabel('Username').fill('bosun')
   await page.getByLabel('Password').fill('pw')
   await page.getByRole('button', {name:/Open workspace/}).click()
-  await page.getByRole('button', {name:'+ Build with chat'}).click()
+  await page.getByRole('button', {name:'Build', exact:true}).click()
   return {page, calls}
 }
 
@@ -67,8 +67,8 @@ test('asks questions, sends the answers back, then saves the draft', async () =>
   assert.equal(builds[1].body.request, 'Help engineers do engine room rounds')
 
   await page.getByRole('button', {name:/Review and save/}).click()
-  await page.getByRole('button', {name:'Save and publish'}).click()
-  await page.getByRole('heading', {name:'My agents'}).waitFor()
+  await page.getByRole('button', {name:'Save agent'}).click()
+  await page.getByRole('heading', {name:'Agents'}).waitFor()
   const saved = calls.find(c => c.path === '/agents' && c.method === 'POST')
   assert.equal(saved.body.id, 'engine_room_rounds')
   assert.equal(saved.body.steps.length, 2)

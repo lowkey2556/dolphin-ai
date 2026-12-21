@@ -233,3 +233,19 @@ def test_log_row_and_change_commit_together(client, monkeypatch):
                     headers=token(client, "master1"))
     assert client.get(f"/agents/{aid}", headers=token(client, "builder1")).json()["config"]["status"] == \
         "awaiting_approval"
+
+
+# --- the runs list (the app's "My runs" and "Needs me" screens) ---
+
+def test_runs_list_shows_my_runs_and_what_waits_on_me(client):
+    off, chief, crew = token(client, "off1"), token(client, "chief1"), token(client, "crew1")
+    permit = start(client, off, h2s=0)                         # waits for the chief officer's approval
+    alert = start(client, off, h2s=3)                          # escalated to officers
+    mine = client.get("/runs", headers=off).json()
+    assert {r["run_id"] for r in mine["mine"]} == {permit, alert} and mine["for_me"] == []
+    assert mine["mine"][0]["owner"] == "off1" and mine["mine"][0]["agent_id"] == "ese_entry_m1"
+    waiting = {r["run_id"]: r["current_step"] for r in client.get("/runs", headers=chief).json()["for_me"]}
+    assert waiting == {permit: "permit_approval", alert: "escalate_officer"}
+    assert client.get(f"/runs/{permit}", headers=chief).status_code == 200
+    assert client.get("/runs", headers=crew).json() == {"mine": [], "for_me": []}
+    assert client.get(f"/runs/{permit}", headers=crew).status_code == 403

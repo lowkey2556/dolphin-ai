@@ -50,3 +50,29 @@ export function example():RecordView {
     ]
   }}
 }
+
+export type Citation = {doc_id:string, section:string, page:number | null, quote:string}
+export type HistoryEntry = {step:string, block:string, outcome:string, message:string, citations:Citation[]}
+export type Field = {name:string, label:string, type:string, unit?:string, choices?:string[], required?:boolean}
+export type Prompt = {kind?:'input'|'wait', step?:string, block?:string, for_event?:string, timeout_min?:number | null,
+  fields?:Field[], errors?:string[], title?:string, items?:{id:string,text:string,required?:boolean}[],
+  questions?:{text:string,choices:string[]}[], subject?:string, approver_roles?:string[], shown?:Record<string,unknown>}
+export type RunView = {run_id:string, agent_id:string, status:string, current_step:string | null, message:string,
+  prompt:Prompt, history:HistoryEntry[], outputs:Record<string,any>}
+export type RunItem = {run_id:string, agent_id:string, agent_name:string, status:string, current_step:string | null,
+  message:string, owner:string | null, started_at:string | null}
+export type RunLists = {mine:RunItem[], for_me:RunItem[]}
+
+// Officers, masters and admins confirm safety decisions with their PIN (records/second_factor.py).
+export const SENIOR = ['officer','master','admin']
+export const isSenior = (roles:string[]) => roles.some(r => SENIOR.includes(r))
+
+// DEV/DEMO ONLY: test logins from configs/dev_users.yaml, shown on the sign-in screen when the
+// app is built with VITE_DEMO=1. Never build a ship image with it.
+export const DEMO_LOGINS = import.meta.env.VITE_DEMO === '1' ? [
+  {username:'dev_crew', password:'dev-crew-pass-1', who:'Crew'},
+  {username:'dev_officer', password:'dev-officer-pass-1', who:'Officer · PIN 1111'},
+  {username:'dev_chief_officer', password:'dev-chief-officer-pass-1', who:'Chief officer · PIN 2222'},
+  {username:'dev_master', password:'dev-master-pass-1', who:'Master · PIN 4444'},
+  {username:'dev_admin', password:'dev-admin-pass-1', who:'Admin · PIN 5555'},
+] : []

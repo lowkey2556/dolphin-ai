@@ -1,0 +1,454 @@
+{
+ "schema_version": "1.0",
+ "id": "enclosed_space_entry",
+ "name": "Enclosed space entry",
+ "purpose": "Guide crew through enclosed space entry and check gas readings before the permit",
+ "roles_allowed": [
+  "crew",
+  "officer",
+  "chief_officer",
+  "chief_engineer",
+  "master"
+ ],
+ "knowledge_tags": [
+  "enclosed_space",
+  "permit",
+  "gas_testing",
+  "rescue"
+ ],
+ "rule_sets": [
+  "ese_atmosphere_v1",
+  "ese_permit_v1"
+ ],
+ "risk_tier": "safety_critical",
+ "status": "draft",
+ "steps": [
+  {
+   "id": "space_details",
+   "block": "ask_inputs",
+   "settings": {
+    "intro": "Which space, and why do you need to enter?",
+    "fields": [
+     {
+      "name": "space_name",
+      "label": "Space to enter",
+      "type": "text"
+     },
+     {
+      "name": "space_type",
+      "label": "Deck or engine space",
+      "type": "choice",
+      "choices": [
+       "deck",
+       "engine"
+      ]
+     },
+     {
+      "name": "reason",
+      "label": "Reason for entry",
+      "type": "text"
+     },
+     {
+      "name": "entrants",
+      "label": "Names of entrants",
+      "type": "text"
+     },
+     {
+      "name": "attendant",
+      "label": "Attendant",
+      "type": "text"
+     },
+     {
+      "name": "permit_valid_hours",
+      "label": "Permit validity asked for (hours)",
+      "type": "number",
+      "unit": "hours"
+     }
+    ]
+   },
+   "next": "preconditions"
+  },
+  {
+   "id": "preconditions",
+   "block": "checklist",
+   "settings": {
+    "title": "Before gas testing (SMS-ESE-01 section 5)",
+    "items": [
+     {
+      "id": "risk_assessed",
+      "text": "Risk assessment done for this space",
+      "source_tag": "enclosed_space"
+     },
+     {
+      "id": "isolated",
+      "text": "Pipelines and power isolated",
+      "source_tag": "permit"
+     },
+     {
+      "id": "ventilated",
+      "text": "Space ventilated",
+      "source_tag": "enclosed_space"
+     },
+     {
+      "id": "vent_stopped",
+      "text": "Ventilation stopped and conditions settled before the test",
+      "source_tag": "gas_testing"
+     },
+     {
+      "id": "rescue_ready",
+      "text": "Rescue and resuscitation equipment at the entrance",
+      "source_tag": "rescue"
+     },
+     {
+      "id": "comms",
+      "text": "Communications tested and evacuation signals agreed",
+      "source_tag": "enclosed_space"
+     }
+    ]
+   },
+   "next": {
+    "pass": "how_to_test",
+    "fail": "escalate_officer"
+   }
+  },
+  {
+   "id": "how_to_test",
+   "block": "search_docs",
+   "settings": {
+    "query": "How do I test the atmosphere of an enclosed space before entry?",
+    "tags": [
+     "gas_testing"
+    ],
+    "k": 3
+   },
+   "next": "gas_readings"
+  },
+  {
+   "id": "gas_readings",
+   "block": "ask_inputs",
+   "settings": {
+    "intro": "Enter steady readings taken at several levels.",
+    "fields": [
+     {
+      "name": "O2",
+      "label": "Oxygen",
+      "type": "number",
+      "unit": "% vol"
+     },
+     {
+      "name": "CO2",
+      "label": "Carbon dioxide",
+      "type": "number",
+      "unit": "% vol"
+     },
+     {
+      "name": "LFL",
+      "label": "Flammable gas",
+      "type": "number",
+      "unit": "% LFL"
+     },
+     {
+      "name": "H2S",
+      "label": "Hydrogen sulphide",
+      "type": "number",
+      "unit": "ppm"
+     },
+     {
+      "name": "CO",
+      "label": "Carbon monoxide",
+      "type": "number",
+      "unit": "ppm"
+     },
+     {
+      "name": "detector_id",
+      "label": "Gas detector ID",
+      "type": "text"
+     },
+     {
+      "name": "calibration_valid_until",
+      "label": "Detector calibration valid until",
+      "type": "date"
+     }
+    ]
+   },
+   "next": "atmosphere_check"
+  },
+  {
+   "id": "atmosphere_check",
+   "block": "rule_check",
+   "settings": {
+    "rule_set": "ese_atmosphere_v1",
+    "readings_from": "gas_readings"
+   },
+   "next": {
+    "pass": "permit_validity",
+    "fail": "escalate_officer"
+   }
+  },
+  {
+   "id": "permit_validity",
+   "block": "rule_check",
+   "settings": {
+    "rule_set": "ese_permit_v1",
+    "readings_from": "space_details"
+   },
+   "next": {
+    "pass": "permit_approval",
+    "fail": "escalate_officer"
+   }
+  },
+  {
+   "id": "escalate_officer",
+   "block": "escalate",
+   "settings": {
+    "to_roles": [
+     "officer"
+    ],
+    "message": "NO-GO: preconditions not met or gas test failed. Do not enter. Ventilate, then retest.",
+    "severity": "urgent",
+    "include_steps": [
+     "space_details",
+     "atmosphere_check",
+     "permit_validity"
+    ]
+   },
+   "wait": {
+    "for_event": "escalation_ack",
+    "timeout_min": 15,
+    "on_timeout": "escalate_officer"
+   },
+   "next": "gas_readings"
+  },
+  {
+   "id": "permit_approval",
+   "block": "approval",
+   "settings": {
+    "policy": "entry_permit_prepare",
+    "space_type_from": "space_details",
+    "subject": "Enclosed space entry permit (prepare)",
+    "show_steps": [
+     "space_details",
+     "preconditions",
+     "gas_readings",
+     "atmosphere_check",
+     "permit_validity"
+    ]
+   },
+   "wait": {
+    "for_event": "approval"
+   },
+   "next": {
+    "pass": "permit_authorise",
+    "fail": "escalate_officer"
+   }
+  },
+  {
+   "id": "permit_authorise",
+   "block": "approval",
+   "settings": {
+    "policy": "entry_permit_authorise",
+    "subject": "Enclosed space entry permit (authorise)",
+    "show_steps": [
+     "space_details",
+     "gas_readings",
+     "atmosphere_check",
+     "permit_approval"
+    ]
+   },
+   "wait": {
+    "for_event": "approval"
+   },
+   "next": {
+    "pass": "permit_record",
+    "fail": "escalate_officer"
+   }
+  },
+  {
+   "id": "permit_record",
+   "block": "template",
+   "settings": {
+    "template_id": "ese_entry_permit",
+    "fields_from": [
+     "space_details",
+     "preconditions",
+     "gas_readings",
+     "atmosphere_check",
+     "permit_validity",
+     "permit_approval",
+     "permit_authorise"
+    ]
+   },
+   "next": "work_status"
+  },
+  {
+   "id": "work_status",
+   "block": "checklist",
+   "settings": {
+    "title": "Entry in progress",
+    "items": [
+     {
+      "id": "finished",
+      "text": "Work finished and everyone is out of the space"
+     }
+    ]
+   },
+   "next": {
+    "pass": "close_record",
+    "fail": "permit_in_date"
+   }
+  },
+  {
+   "id": "permit_in_date",
+   "block": "rule_check",
+   "settings": {
+    "rule_set": "ese_permit_v1",
+    "readings_from": "space_details",
+    "permit_from": "permit_authorise"
+   },
+   "next": {
+    "pass": "retest_due",
+    "fail": "permit_expired"
+   }
+  },
+  {
+   "id": "permit_expired",
+   "block": "escalate",
+   "settings": {
+    "to_roles": [
+     "officer",
+     "crew"
+    ],
+    "message": "PERMIT EXPIRED: everyone leaves the space now. A new permit is needed before re-entry.",
+    "severity": "emergency",
+    "include_steps": [
+     "permit_in_date"
+    ]
+   },
+   "wait": {
+    "for_event": "escalation_ack",
+    "timeout_min": 5,
+    "on_timeout": "permit_expired"
+   },
+   "next": "close_record"
+  },
+  {
+   "id": "retest_due",
+   "block": "escalate",
+   "settings": {
+    "to_roles": [
+     "officer",
+     "crew"
+    ],
+    "message": "Atmosphere re-test due while the space is occupied (SMS-ESE-03 section 7).",
+    "severity": "info"
+   },
+   "wait": {
+    "for_event": "timer",
+    "timeout_min": 30,
+    "on_timeout": "retest_readings"
+   },
+   "next": "retest_readings"
+  },
+  {
+   "id": "retest_readings",
+   "block": "ask_inputs",
+   "settings": {
+    "intro": "Re-test readings during entry.",
+    "fields": [
+     {
+      "name": "O2",
+      "label": "Oxygen",
+      "type": "number",
+      "unit": "% vol"
+     },
+     {
+      "name": "CO2",
+      "label": "Carbon dioxide",
+      "type": "number",
+      "unit": "% vol"
+     },
+     {
+      "name": "LFL",
+      "label": "Flammable gas",
+      "type": "number",
+      "unit": "% LFL"
+     },
+     {
+      "name": "H2S",
+      "label": "Hydrogen sulphide",
+      "type": "number",
+      "unit": "ppm"
+     },
+     {
+      "name": "CO",
+      "label": "Carbon monoxide",
+      "type": "number",
+      "unit": "ppm"
+     },
+     {
+      "name": "detector_id",
+      "label": "Gas detector ID",
+      "type": "text"
+     },
+     {
+      "name": "calibration_valid_until",
+      "label": "Detector calibration valid until",
+      "type": "date"
+     }
+    ]
+   },
+   "next": "retest_check"
+  },
+  {
+   "id": "retest_check",
+   "block": "rule_check",
+   "settings": {
+    "rule_set": "ese_atmosphere_v1",
+    "readings_from": "retest_readings"
+   },
+   "next": {
+    "pass": "work_status",
+    "fail": "evacuate"
+   }
+  },
+  {
+   "id": "evacuate",
+   "block": "escalate",
+   "settings": {
+    "to_roles": [
+     "officer",
+     "crew"
+    ],
+    "message": "EVACUATE: re-test failed. Everyone leaves the space now. Permit is void.",
+    "severity": "emergency",
+    "include_steps": [
+     "retest_check"
+    ]
+   },
+   "wait": {
+    "for_event": "escalation_ack",
+    "timeout_min": 5,
+    "on_timeout": "evacuate"
+   },
+   "next": "close_record"
+  },
+  {
+   "id": "close_record",
+   "block": "template",
+   "settings": {
+    "template_id": "gas_test_record",
+    "fields_from": [
+     "space_details",
+     "gas_readings",
+     "atmosphere_check",
+     "retest_readings",
+     "retest_check",
+     "evacuate",
+     "permit_in_date",
+     "permit_expired"
+    ]
+   },
+   "next": null
+  }
+ ]
+}
