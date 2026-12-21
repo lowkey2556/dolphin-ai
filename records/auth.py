@@ -57,17 +57,39 @@ def verify_password(password: str, stored: str) -> bool:
     return hmac.compare_digest(key, base64.b64decode(key_b64))
 
 
-def create_user(username: str, password: str, roles: list[str]) -> User:
+def _check_roles(roles: list[str]) -> None:
     unknown = set(roles) - set(load_role_settings().roles)   # roles come from the company settings
     if unknown:
         raise ValueError(f"unknown roles: {sorted(unknown)}")
+
+
+def create_user(username: str, password: str, roles: list[str], pin: str | None = None) -> User:
+    _check_roles(roles)
     with connect() as conn:
         row = conn.execute(
             "INSERT INTO users (username, password_hash, roles) VALUES (%s, %s, %s)"
             " ON CONFLICT (username) DO UPDATE SET password_hash = EXCLUDED.password_hash,"
             " roles = EXCLUDED.roles RETURNING id, username, roles",
             (username, hash_password(password), roles)).fetchone()
+        if pin is not None:
+            from records.second_factor import set_pin
+            set_pin(row["id"], pin, conn)
     return User(**row)
+
+
+def set_roles(conn, username: str, roles: list[str]) -> tuple[User, list[str]] | None:
+    """Replace a user's roles inside the caller's transaction. Returns (user now, roles before)."""
+    _check_roles(roles)
+    row = conn.execute("SELECT id, roles FROM users WHERE username = %s FOR UPDATE", (username,)).fetchone()
+    if row is None:
+        return None
+    conn.execute("UPDATE users SET roles = %s WHERE id = %s", (roles, row["id"]))
+    return User(id=row["id"], username=username, roles=roles), row["roles"]
+
+
+def find_user(conn, username: str) -> User | None:
+    row = conn.execute("SELECT id, username, roles FROM users WHERE username = %s", (username,)).fetchone()
+    return User(**row) if row else None
 
 
 def authenticate(username: str, password: str) -> User:

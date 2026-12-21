@@ -73,6 +73,8 @@ Every agent is a combination of eight **blocks**:
 | Who approves | Company settings in [`rules/policy/roles.yaml`](rules/policy/roles.yaml): permit prepared by the chief officer or chief engineer, authorised by the master |
 | High-risk requests | Enclosed space, gas testing, hot work, isolation, work at height → safety-critical, needs the master's approval ([`rules/policy/risk_tiers.yaml`](rules/policy/risk_tiers.yaml)) |
 | Four eyes | Nobody approves their own request |
+| PIN for senior roles | Officers, masters and admins confirm agent approvals, permit decisions, escalation acknowledgements and role changes with a personal PIN, hashed and checked on the ship's own server (works offline). Five wrong PINs lock it for 15 minutes. |
+| Approval log | Every approval, rejection, escalation acknowledgement and role change, with who, when, which device and IP. Append-only; master and admin read it at `GET /approval-log`. |
 | Records | Append-only audit log with a hash chain that detects tampering |
 
 ## 🚀 Quick start
@@ -96,17 +98,21 @@ Then open the web app at **http://localhost:8080** and sign in with a seeded log
 | --- | --- | --- |
 | `POST` | `/auth/login` | Log in, get a token |
 | `GET` | `/auth/me` | Who am I, which roles |
+| `PUT` | `/auth/pin` | Set or change your own PIN (needs your password) |
+| `PUT` | `/users/{name}/roles` | Admin changes someone's roles (with PIN) |
+| `POST` | `/users/{name}/pin/reset` | Admin clears a forgotten or locked PIN (with PIN) |
 | `GET` | `/search?q=…&tags=…` | Cited document search |
 | `POST` | `/builds` | Build an agent from a plain-words request |
 | `POST` | `/agents` | Save a built agent: safety-critical ones wait for approval |
 | `GET` | `/agents` · `/agents/{id}` | Saved agents, with status and version |
 | `PUT` | `/agents/{id}?version=…` | Edit an agent; a safety-critical one goes back for approval |
-| `POST` | `/agents/{id}/approve` | Master approves or rejects the exact version reviewed |
+| `POST` | `/agents/{id}/approve` | Master approves or rejects the exact version reviewed (with `pin`) |
 | `POST` | `/runs` | Start an agent |
-| `POST` | `/runs/{id}/events` | Answer a step: values, ticks, approval… |
+| `POST` | `/runs/{id}/events` | Answer a step: values, ticks, approval… (senior roles add `pin` to approve or acknowledge) |
 | `GET` | `/runs/{id}` | Where a run is |
 | `GET` | `/blocks` · `/rule-sets` · `/approval-policies` | What the builder can use |
 | `GET` | `/audit` · `/audit/verify` | Audit log and tamper check |
+| `GET` | `/approval-log?action=…&target=…&username=…` | Approval log, newest first (master, admin) |
 | `GET` | `/health` | API and database status |
 
 </details>
