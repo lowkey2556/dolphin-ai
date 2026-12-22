@@ -1,6 +1,6 @@
 // Symbols come from Lucide (lucide.dev, ISC licence). They are bundled into the app, so no network is needed.
 import {AlertTriangle, ArrowRight, Bell, BookOpen, Check, ChevronLeft, ClipboardCheck, Cog, Copy, Download, FileText, Flame,
-  History, Info, MessageSquareMore, LifeBuoy, LogOut, MessageCircleQuestion, Moon, MessageSquare, Play, Plus, Printer, Search, Send, ShieldCheck,
+  History, Info, MessageSquareMore, LifeBuoy, LogOut, MessageCircleQuestion, Moon, PanelLeftClose, PanelLeftOpen, MessageSquare, Play, Plus, Printer, Search, Send, ShieldCheck,
   SlidersHorizontal, User, Utensils, Sun, Warehouse, X, type LucideIcon} from 'lucide-react'
 import {mdiDolphin} from '@mdi/js'
 
@@ -9,7 +9,7 @@ const icons:Record<string,LucideIcon> = {
   clipboard:ClipboardCheck, plus:Plus, history:History, gear:SlidersHorizontal, back:ChevronLeft, arrow:ArrowRight,
   search:Search, send:Send, bell:Bell, check:Check, cross:X, alert:AlertTriangle, doc:FileText, download:Download,
   print:Printer, logout:LogOut, info:Info, shield:ShieldCheck, chat:MessageSquare, book:BookOpen, user:User,
-  play:Play, copy:Copy, sun:Sun, moon:Moon,
+  play:Play, copy:Copy, sun:Sun, moon:Moon, fold:PanelLeftClose, open:PanelLeftOpen,
 }
 
 export function Icon({name,size=20,className}:{name:string,size?:number,className?:string}){
