@@ -79,6 +79,11 @@ export function Workspace({agentId,user,mode,go,home,ended}:{agentId:string,user
   </div>
 }
 
+/** A repeated step (a gas retest) overwrites its output, so only its latest entry may show the readings.
+    Earlier entries keep their own recorded message, which names what failed. */
+const outputOf = (run:RunView, h:RunView['history'][number]) =>
+  run.history.filter(x=>x.step===h.step).pop()===h ? run.outputs[h.step] : undefined
+
 function StatusDot({status}:{status:string}){
   const kind = status==='finished' ? 'ok' : status==='stopped' ? 'bad' : 'wait'
   return <span className={'dot '+kind} title={label(status)}><Icon name={kind==='ok'?'check':kind==='bad'?'cross':'history'} size={13}/></span>
@@ -179,7 +184,7 @@ function RunPanel({runId,agent,icon,user,ended,again,changed}:{runId:string,agen
       </div>
       {run.history.length>0 && <details className="card pad earlier" open>
         <summary>Completed steps · {run.history.length}</summary>
-        <ol className="timeline">{[...run.history].reverse().map((h,i)=><Done key={i} entry={h} output={run.outputs[h.step]} token={token}/>)}</ol>
+        <ol className="timeline">{[...run.history].reverse().map((h,i)=><Done key={i} entry={h} output={outputOf(run,h)} token={token}/>)}</ol>
       </details>}
     </div>
     <aside className="right">
@@ -297,7 +302,7 @@ function Summary({run,agent,icon,code,again,token}:{run:RunView,agent:Agent,icon
     {tab==='inputs' && <>{inputs.map(s=><div key={s.id} className="card pad"><h3>{title(s.id)}</h3><table className="kv"><tbody>
       {Object.entries(run.outputs[s.id].values as Record<string,unknown>).map(([k,v])=><tr key={k}><th>{fieldLabel(agent,s.id,k)}</th><td>{String(v)}</td></tr>)}
       </tbody></table></div>)}{!inputs.length && <p className="muted">This agent asked for no details.</p>}</>}
-    {tab==='history' && <div className="card pad"><ol className="timeline">{entries.map((h,i)=><Done key={i} entry={h} output={run.outputs[h.step]} token={token}/>)}</ol></div>}
+    {tab==='history' && <div className="card pad"><ol className="timeline">{entries.map((h,i)=><Done key={i} entry={h} output={outputOf(run,h)} token={token}/>)}</ol></div>}
   </>
 }
 
