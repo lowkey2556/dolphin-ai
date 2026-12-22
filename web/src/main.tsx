@@ -9,6 +9,21 @@ import {Workspace, pillFor, type Mode} from './Workspace'
 import './style.css'
 
 const logo = <Logo/>
+
+/** Light or dark, remembered on this computer. Set before the first paint so the page does not flash. */
+const savedTheme = () => { try { return localStorage.getItem('dolphin-theme') } catch { return null } }
+document.documentElement.dataset.theme = savedTheme()==='dark' ? 'dark' : 'light'
+
+function ThemeToggle(){
+  const [theme,set] = useState(document.documentElement.dataset.theme)
+  const next = theme==='dark' ? 'light' : 'dark'
+  return <button type="button" className="ghost theme-toggle" title={'Switch to '+next+' mode'} aria-label={'Switch to '+next+' mode'} onClick={()=>{
+    document.documentElement.dataset.theme = next
+    try { localStorage.setItem('dolphin-theme',next) } catch { /* storage blocked: the choice lasts until reload */ }
+    set(next)
+  }}><Icon name={theme==='dark'?'sun':'moon'} size={17}/></button>
+}
+
 const SUPERVISORS = ['officer','master','admin']
 
 function App(){
@@ -22,7 +37,7 @@ function App(){
     } catch(err){ fail((err as Error).message) }
   }
   if(user) return <Shell user={user} logout={(reason='')=>{fail(reason);login(undefined)}}/>
-  return <main className="sea"><form className="login" onSubmit={e=>{
+  return <main className="sea"><ThemeToggle/><form className="login" onSubmit={e=>{
     e.preventDefault()
     const f = new FormData(e.currentTarget)
     void signIn({username:String(f.get('username')),password:String(f.get('password'))})
@@ -65,6 +80,7 @@ function Shell({user,logout}:{user:Session,logout:(reason?:string)=>void}){
         <button className={'ghost'+(view.page==='inbox'?' on':'')} onClick={()=>go({page:'inbox'})}><Icon name="bell" size={16}/> Needs me
           {waiting>0 && <span className="badge">{waiting}</span>}</button>
         {supervisor && <button className={'ghost'+(view.page==='audit'?' on':'')} onClick={()=>go({page:'audit'})}><Icon name="shield" size={16}/> Audit</button>}
+        <ThemeToggle/>
         <span className="avatar" title={user.roles.map(label).join(', ')}>{user.username.replace(/^dev_/,'').charAt(0).toUpperCase()}</span>
         <span className="who"><b>{user.username}</b><small>{user.roles.map(label).join(', ')}</small></span>
         <button className="ghost" onClick={()=>logout()}><Icon name="logout" size={16}/> Logout</button>
