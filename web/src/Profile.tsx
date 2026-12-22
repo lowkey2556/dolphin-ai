@@ -11,15 +11,18 @@ export function Avatar({name,role,size}:{name:string,role:string,size?:'big'|'sm
   return <span className={'avatar role-'+role+(size ? ' '+size : '')} aria-hidden="true">{name.replace(/^dev_/,'').charAt(0).toUpperCase()}</span>
 }
 
+// Wording follows rules/policy/roles.yaml and the role checks in api/main.py; the server enforces them.
 function abilities(roles:string[]){
   const has = (...any:string[]) => any.some(r=>roles.includes(r))
   return [
     has('admin') ? 'Run any agent' : 'Run the agents open to your role',
     'Build new agents and ask the manuals',
     has('officer','master','admin') && 'Acknowledge alerts',
-    has('chief_officer') && 'Approve entry permits',
+    has('chief_officer') && 'Approve entry permits for deck spaces',
+    has('chief_engineer') && 'Approve entry permits for engine spaces',
     has('master') && 'Authorise entry permits',
-    has('master','admin') && 'Approve safety-critical agents and read the approval log',
+    has('master') && 'Approve safety-critical agents, if the company asks for it',
+    has('master','admin') && 'Read the approval log',
     has('officer','master','admin') && 'Read the audit trail',
     has('admin') && 'Change roles, reset PINs and verify the audit chain',
   ].filter(Boolean) as string[]
