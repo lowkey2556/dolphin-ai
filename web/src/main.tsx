@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react'
+import {useEffect, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {DEMO_LOGINS, SessionEnded, example, request, type RecordView, type RunItem, type RunLists, type Session, type Summary} from './api'
 import {Builder} from './Builder'
@@ -144,8 +144,7 @@ function Home({user,open,build,draft,ended}:{user:Session,open:(id:string,mode?:
     {error && <p role="alert">{error} <button onClick={()=>void reload()}>Retry</button></p>}
     <div className="home-grid">
       <div>
-        <div className="bar"><h2>Your agents</h2>
-          <input className="search" type="search" aria-label="Search agents" placeholder="Search agents" value={query} onChange={e=>search(e.target.value)}/></div>
+        <div className="cards cards-head"><h2>Your agents</h2><AgentSearch query={query} search={search}/></div>
         <div className="cards">
           {matches?.map(a=>{const icon = agentIcon(a.name+' '+(purposes[a.id] ?? ''))
             return <button key={a.id} className="agent-tile" onClick={()=>open(a.id)}>
@@ -166,6 +165,20 @@ function Home({user,open,build,draft,ended}:{user:Session,open:(id:string,mode?:
           {data?.runs.mine.length ? <RunList runs={data.runs.mine.slice(0,6)} open={open}/> : <p className="muted">No executions yet.</p>}</div>
       </aside>
     </div>
+  </div>
+}
+
+/** A search icon that opens into a search box as wide as the card below it. It closes again when left empty. */
+function AgentSearch({query,search}:{query:string,search:(q:string)=>void}){
+  const [opened,show] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  const icon = useRef<HTMLButtonElement>(null)
+  return <div className={'search'+(opened?' open':'')}>
+    <button ref={icon} type="button" title="Search agents" aria-label="Search agents" aria-expanded={opened}
+      onMouseDown={e=>e.preventDefault()} onClick={()=>{ show(true); input.current?.focus() }}><Icon name="search" size={18}/></button>
+    <input ref={input} type="search" aria-label="Agent name" placeholder="Search agents" value={query} tabIndex={opened?0:-1} aria-hidden={!opened}
+      onChange={e=>search(e.target.value)} onBlur={()=>{ if(!query.trim()) show(false) }}
+      onKeyDown={e=>{ if(e.key==='Escape'){ search(''); show(false); icon.current?.focus() } }}/>
   </div>
 }
 

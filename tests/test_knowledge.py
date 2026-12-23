@@ -101,6 +101,26 @@ def test_keyword_only_when_index_missing(ingested, tmp_path):
     assert results and results[0].citation.doc_id in ("SMS-ESE-01", "SMS-ESE-02")
 
 
+class WordReranker:
+    """Relevant only when the passage holds the word."""
+
+    def __init__(self, word):
+        self.word = word
+
+    def score(self, query, passages):
+        return [0.9 if self.word in p.lower() else 0.0001 for p in passages]
+
+
+def test_question_the_documents_do_not_cover_returns_nothing(ingested):
+    path, _ = ingested
+    question = "should the ventilation fans run during gas testing"
+    s = Searcher(embedder=HashEmbedder(), reranker=WordReranker("stop ventilation"), index_path=path)
+    assert s.search(question, ["engine_room"], k=3) == []          # not covered there: nothing, not the least bad
+    found = s.search(question, [], k=3)                             # all manuals: the relevant line first
+    assert "stop ventilation" in found[0].text.lower()
+    assert len(found) == 3                                          # low-scoring lines are still shown with it
+
+
 def test_empty_query_returns_nothing(ingested):
     path, _ = ingested
     s = Searcher(embedder=HashEmbedder(), reranker=IdentityReranker(), index_path=path)

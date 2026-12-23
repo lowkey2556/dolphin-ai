@@ -73,6 +73,7 @@ export const DEMO_LOGINS = import.meta.env.VITE_DEMO === '1' ? [
   {username:'dev_crew', password:'dev-crew-pass-1', who:'Crew'},
   {username:'dev_officer', password:'dev-officer-pass-1', who:'Officer · PIN 1111'},
   {username:'dev_chief_officer', password:'dev-chief-officer-pass-1', who:'Chief officer · PIN 2222'},
+  {username:'dev_chief_engineer', password:'dev-chief-engineer-pass-1', who:'Chief engineer · PIN 3333'},
   {username:'dev_master', password:'dev-master-pass-1', who:'Master · PIN 4444'},
   {username:'dev_admin', password:'dev-admin-pass-1', who:'Admin · PIN 5555'},
 ] : []

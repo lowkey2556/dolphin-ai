@@ -63,11 +63,11 @@ p.ok{background:var(--ok-l);color:var(--ok-t);border-radius:8px;padding:10px 12p
 
 /* sign in */
 .sea{min-height:100dvh;display:grid;place-items:center;background:#14202e}
-.login{width:min(92vw,410px);background:var(--card);border-radius:16px;padding:32px}
+.login{width:min(92vw,460px);background:var(--card);border-radius:16px;padding:32px}
 .login .brand{display:flex;align-items:center;gap:10px;font-size:24px;font-weight:700;color:var(--navy)}
 .brand i{font-style:normal;color:#9db4c9;font-weight:400}
 .tag{color:var(--ink-2);margin:4px 0 24px}
-.demo-logins{margin-top:20px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.demo-logins{margin-top:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(192px,1fr));gap:8px}
 .demo-logins small{grid-column:1/-1}
 .demo-logins button{background:var(--sunk);color:var(--ink);border:1px solid var(--line);font-size:13px;padding:8px}
 .demo-logins button:hover{background:var(--blue-l)}
@@ -94,7 +94,18 @@ p.ok{background:var(--ok-l);color:var(--ok-t);border-radius:8px;padding:10px 12p
 .stats b{font-size:24px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums;line-height:1.1}
 .stats div.lead b{color:var(--warn)}
 .home-grid{display:grid;grid-template-columns:1fr 320px;gap:24px;align-items:start;margin-top:24px}
-.search{max-width:260px;margin:0}
+/* The heading row shares the cards' columns, so the open search box is exactly one card wide. */
+.cards-head{align-items:center;margin-bottom:12px}
+.cards-head h2{grid-area:1/1/2/-1;margin:0}
+.search{grid-row:1;grid-column:-2/-1;justify-self:end;display:flex;align-items:center;width:40px;height:40px;overflow:hidden;
+  background:var(--card);border:1px solid var(--line-2);border-radius:8px;transition:width .22s var(--ease),border-color .15s var(--ease)}
+.search.open{width:100%}
+.search.open:focus-within{border-color:var(--blue)}
+.search button{flex:none;width:38px;height:38px;padding:0;background:none;color:var(--muted)}
+.search button:hover{background:var(--sunk);color:var(--ink)}
+.search button:focus-visible{outline-offset:-3px}
+.search input{flex:1;min-width:0;height:100%;margin:0;padding:0 10px 0 2px;border:0;background:none;outline:0;opacity:0;transition:opacity .15s var(--ease)}
+.search.open input{opacity:1}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
 .agent-tile{flex-direction:column;align-items:flex-start;justify-content:flex-start;text-align:left;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:20px;font-weight:400;gap:8px;min-height:176px}
 .agent-tile:hover{border-color:var(--line-2);background:var(--card);box-shadow:0 2px 8px rgba(20,32,46,.06)}
@@ -164,6 +175,9 @@ p.ok{background:var(--ok-l);color:var(--ok-t);border-radius:8px;padding:10px 12p
 .tick{display:flex;gap:12px;align-items:center;font-weight:400;margin:8px 0;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
 .tick:hover{background:var(--sunk)}
 .tick input{width:auto;margin:0}
+.step-foot{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:16px}
+.step-foot button{margin:0 0 0 auto}
+.hint{display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border-radius:8px;background:var(--warn-l);color:var(--warn-t);font-size:14px;font-weight:500}
 fieldset{border:1px solid var(--line);border-radius:10px;margin:0 0 12px;padding:10px 14px}
 legend{font-weight:600}
 .pin input{max-width:200px}
@@ -178,7 +192,7 @@ legend{font-weight:600}
 .doc-row span{display:flex;flex-direction:column;margin-right:auto}
 .icon-btn{background:none;color:var(--muted);padding:4px}
 .ask-form{display:flex;gap:6px}.ask-form input{margin:0}.ask-form button{padding:8px 12px}
-.ask blockquote{margin:10px 0 0}
+.ask blockquote{margin:10px 0 0}.ask-note{margin:12px 0 0;font-size:13.5px}
 blockquote{margin:8px 0;padding:8px 12px;border-left:2px solid var(--line-2);background:var(--sunk);font-size:13.5px;border-radius:0 8px 8px 0;color:var(--ink-2)}
 cite{display:block;font-size:12px;font-style:normal;margin-top:4px}
 .cap{display:flex;gap:10px;align-items:flex-start;padding:7px 0}

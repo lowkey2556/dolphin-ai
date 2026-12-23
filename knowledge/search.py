@@ -6,6 +6,8 @@
 3. Merge both lists with reciprocal rank fusion (RRF).
 4. Rerank the merged top candidates with bge-reranker (CPU) and blend its
    score 50/50 with the RRF rank (both min-max normalised).
+5. If the reranker finds no passage related to the question (min_relevance),
+   return nothing instead of the least bad lines.
 If the embedding model or index is unavailable, it runs keyword-only, so
 search keeps working offline with no models.
 """
@@ -33,6 +35,12 @@ class SearchConfig:
     # scored at most 17/20 and is off. Test set (eval_set.yaml): 9/10.
     rerank_weight: float = 0.5          # 1.0 = reranker only; 0.0 = RRF order only
     section_context: bool = False       # give the reranker the rest of the section
+    # The best raw reranker score (0 to 1) must reach this, or nothing is returned.
+    # Dev set, 2026-12-22: 19 of 20 questions reach 0.0044 or more in their own
+    # manual; asked of the other manual, most stay below 0.003. It is one test for
+    # the whole question, not per line: a right line can score low in crew wording
+    # ("fans" for "ventilation" scores 0.002) and must not be hidden.
+    min_relevance: float = 0.003
 
 
 @dataclass
@@ -129,6 +137,8 @@ class Searcher:
             return []
         reranker = self._reranker or default_reranker()
         scores = reranker.score(query, [self.passage(c, i) for i in c.ids])
+        if max(scores) < self.config.min_relevance:     # raw scores: the blended ones are only relative
+            return []
         ordered, final = self.rank(c, scores)
         results = []
         for cid in ordered[:k]:
