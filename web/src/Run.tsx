@@ -69,7 +69,7 @@ export function Done({entry,output,token}:{entry:HistoryEntry,output:any,token:s
       <Procedure steps={output.steps} token={token}/></details>}
     {entry.block==='approval' && output?.by && <p><small>{output.approved?'Approved':'Rejected'} by {output.by.username}
       {output.comment && ' — “'+output.comment+'”'}</small></p>}
-    {entry.citations?.length>0 && entry.block!=='search_docs' && <small>Sources: {entry.citations.map(c=>c.doc_id+' §'+c.section).join(', ')}</small>}
+    {entry.citations?.length>0 && entry.block!=='search_docs' && entry.block!=='recover' && <small>Sources: {entry.citations.map(c=>c.doc_id+' §'+c.section).join(', ')}</small>}
   </li>
 }
 
