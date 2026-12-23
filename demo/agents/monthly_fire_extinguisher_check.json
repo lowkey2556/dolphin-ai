@@ -1,0 +1,220 @@
+{
+ "schema_version": "1.0",
+ "id": "monthly_fire_extinguisher_check",
+ "name": "Monthly fire extinguisher check (deck 2)",
+ "purpose": "Monthly check of every fire extinguisher on deck 2: pressure, seal, hose and service date",
+ "roles_allowed": [
+  "crew",
+  "officer",
+  "chief_officer"
+ ],
+ "knowledge_tags": [],
+ "rule_sets": [],
+ "risk_tier": "safety_critical",
+ "status": "draft",
+ "steps": [
+  {
+   "id": "details",
+   "block": "ask_inputs",
+   "settings": {
+    "fields": [
+     {
+      "name": "name_of_chief_officer",
+      "label": "Name of Chief Officer",
+      "type": "text"
+     },
+     {
+      "name": "date_of_check",
+      "label": "Date of Check",
+      "type": "date"
+     },
+     {
+      "name": "time_of_start",
+      "label": "Time of Start",
+      "type": "text"
+     },
+     {
+      "name": "weather_conditions",
+      "label": "Weather Conditions",
+      "type": "text"
+     },
+     {
+      "name": "deck_2_area",
+      "label": "Deck 2 Area",
+      "type": "text"
+     }
+    ]
+   },
+   "next": "pressure_check",
+   "wait": null
+  },
+  {
+   "id": "pressure_check",
+   "block": "checklist",
+   "settings": {
+    "title": "Pressure Check (general practice, no company procedure)",
+    "items": [
+     {
+      "id": "examine_pressure_gauge",
+      "text": "Examine pressure gauge; ensure within manufacturer's limit."
+     },
+     {
+      "id": "listen_for_hissing_sound",
+      "text": "Listen for hissing sound indicating low pressure."
+     },
+     {
+      "id": "compare_with_previous_month",
+      "text": "Compare with previous month’s reading if available."
+     },
+     {
+      "id": "record_findings_in_logbook",
+      "text": "Record findings in logbook."
+     }
+    ]
+   },
+   "next": {
+    "fail": "tell_officer_pressure_check",
+    "pass": "seal_and_hose_inspection"
+   },
+   "wait": null
+  },
+  {
+   "id": "tell_officer_pressure_check",
+   "block": "escalate",
+   "settings": {
+    "to_roles": [
+     "officer"
+    ],
+    "message": "Pressure Check: something is not right or could not be checked. An officer is needed.",
+    "severity": "urgent",
+    "include_steps": [
+     "pressure_check"
+    ]
+   },
+   "next": "seal_and_hose_inspection",
+   "wait": {
+    "for_event": "escalation_ack",
+    "timeout_min": 15,
+    "on_timeout": "tell_officer_pressure_check"
+   }
+  },
+  {
+   "id": "seal_and_hose_inspection",
+   "block": "checklist",
+   "settings": {
+    "title": "Seal and Hose Inspection (general practice, no company procedure)",
+    "items": [
+     {
+      "id": "check_seals_for_damage_or",
+      "text": "Check seals for damage or wear."
+     },
+     {
+      "id": "inspect_hose_for_kinks_tears",
+      "text": "Inspect hose for kinks, tears, or blockages."
+     },
+     {
+      "id": "ensure_all_connections_are",
+      "text": "Ensure all connections are tight and secure."
+     },
+     {
+      "id": "verify_that_discharge_nozzle",
+      "text": "Verify that discharge nozzle operates freely."
+     }
+    ]
+   },
+   "next": {
+    "fail": "tell_officer_seal_and_hose",
+    "pass": "service_date_verification"
+   },
+   "wait": null
+  },
+  {
+   "id": "tell_officer_seal_and_hose",
+   "block": "escalate",
+   "settings": {
+    "to_roles": [
+     "officer"
+    ],
+    "message": "Seal and Hose Inspection: something is not right or could not be checked. An officer is needed.",
+    "severity": "urgent",
+    "include_steps": [
+     "seal_and_hose_inspection"
+    ]
+   },
+   "next": "service_date_verification",
+   "wait": {
+    "for_event": "escalation_ack",
+    "timeout_min": 15,
+    "on_timeout": "tell_officer_seal_and_hose"
+   }
+  },
+  {
+   "id": "service_date_verification",
+   "block": "checklist",
+   "settings": {
+    "title": "Service Date Verification (general practice, no company procedure)",
+    "items": [
+     {
+      "id": "review_service_date_on",
+      "text": "Review service date on extinguisher label."
+     },
+     {
+      "id": "confirm_last_service_was",
+      "text": "Confirm last service was within manufacturer's recommended timeframe."
+     },
+     {
+      "id": "check_for_any_overdue",
+      "text": "Check for any overdue services or replacements."
+     },
+     {
+      "id": "document_any_findings_in",
+      "text": "Document any findings in logbook."
+     }
+    ]
+   },
+   "next": {
+    "fail": "tell_officer_service_date",
+    "pass": "record"
+   },
+   "wait": null
+  },
+  {
+   "id": "tell_officer_service_date",
+   "block": "escalate",
+   "settings": {
+    "to_roles": [
+     "officer"
+    ],
+    "message": "Service Date Verification: something is not right or could not be checked. An officer is needed.",
+    "severity": "urgent",
+    "include_steps": [
+     "service_date_verification"
+    ]
+   },
+   "next": "record",
+   "wait": {
+    "for_event": "escalation_ack",
+    "timeout_min": 15,
+    "on_timeout": "tell_officer_service_date"
+   }
+  },
+  {
+   "id": "record",
+   "block": "template",
+   "settings": {
+    "template_id": "inspection_record",
+    "fields_from": [
+     "details",
+     "pressure_check",
+     "tell_officer_pressure_check",
+     "seal_and_hose_inspection",
+     "tell_officer_seal_and_hose",
+     "service_date_verification",
+     "tell_officer_service_date"
+    ]
+   },
+   "next": null,
+   "wait": null
+  }
+ ]
+}

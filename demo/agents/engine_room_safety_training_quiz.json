@@ -1,0 +1,120 @@
+{
+ "schema_version": "1.0",
+ "id": "engine_room_safety_training_quiz",
+ "name": "Engine room safety training quiz",
+ "purpose": "Teach new crew the engine room rounds, then test them with a quiz",
+ "roles_allowed": [
+  "crew",
+  "officer"
+ ],
+ "knowledge_tags": [
+  "engine_room",
+  "inspection",
+  "training"
+ ],
+ "rule_sets": [],
+ "risk_tier": "low",
+ "status": "draft",
+ "steps": [
+  {
+   "id": "trainee",
+   "block": "ask_inputs",
+   "settings": {
+    "fields": [
+     {
+      "name": "name",
+      "label": "Name",
+      "type": "text"
+     },
+     {
+      "name": "date",
+      "label": "Date",
+      "type": "date"
+     },
+     {
+      "name": "ship_s_name",
+      "label": "Ship's Name",
+      "type": "text"
+     },
+     {
+      "name": "position",
+      "label": "Position",
+      "type": "text"
+     }
+    ]
+   },
+   "next": "preparation_for_rounds",
+   "wait": null
+  },
+  {
+   "id": "preparation_for_rounds",
+   "block": "search_docs",
+   "settings": {
+    "query": "What must be done before starting engine room rounds?",
+    "tags": [
+     "engine_room"
+    ],
+    "k": 3
+   },
+   "next": "inspection_route_and_checks",
+   "wait": null
+  },
+  {
+   "id": "inspection_route_and_checks",
+   "block": "search_docs",
+   "settings": {
+    "query": "Inspection Route and Checks",
+    "tags": [
+     "engine_room"
+    ],
+    "k": 3
+   },
+   "next": "abnormal_findings",
+   "wait": null
+  },
+  {
+   "id": "abnormal_findings",
+   "block": "search_docs",
+   "settings": {
+    "query": "What actions should be taken if an abnormal finding is detected?",
+    "tags": [
+     "engine_room"
+    ],
+    "k": 3
+   },
+   "next": "quiz",
+   "wait": null
+  },
+  {
+   "id": "quiz",
+   "block": "quiz",
+   "settings": {
+    "title": "What you learned",
+    "source": "from_docs",
+    "tags": [
+     "engine_room"
+    ],
+    "num_questions": 5,
+    "pass_mark_percent": 80
+   },
+   "next": {
+    "fail": "preparation_for_rounds",
+    "pass": "record"
+   },
+   "wait": null
+  },
+  {
+   "id": "record",
+   "block": "template",
+   "settings": {
+    "template_id": "training_record",
+    "fields_from": [
+     "trainee",
+     "quiz"
+    ]
+   },
+   "next": null,
+   "wait": null
+  }
+ ]
+}

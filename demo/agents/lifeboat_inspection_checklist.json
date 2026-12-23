@@ -1,0 +1,232 @@
+{
+ "schema_version": "1.0",
+ "id": "lifeboat_inspection_checklist",
+ "name": "Lifeboat inspection checklist",
+ "purpose": "Weekly lifeboat inspection; anything not right is put right or referred to the officer",
+ "roles_allowed": [
+  "crew",
+  "officer",
+  "chief_officer"
+ ],
+ "knowledge_tags": [],
+ "rule_sets": [],
+ "risk_tier": "safety_critical",
+ "status": "draft",
+ "steps": [
+  {
+   "id": "details",
+   "block": "ask_inputs",
+   "settings": {
+    "fields": [
+     {
+      "name": "inspection_date",
+      "label": "Inspection Date",
+      "type": "date"
+     },
+     {
+      "name": "inspector_name",
+      "label": "Inspector Name",
+      "type": "text"
+     },
+     {
+      "name": "ship_s_name",
+      "label": "Ship's Name",
+      "type": "text"
+     },
+     {
+      "name": "port_of_inspection",
+      "label": "Port of Inspection",
+      "type": "text"
+     },
+     {
+      "name": "lifeboat_number",
+      "label": "Lifeboat Number",
+      "type": "number"
+     }
+    ]
+   },
+   "next": "visual_check",
+   "wait": null
+  },
+  {
+   "id": "visual_check",
+   "block": "checklist",
+   "settings": {
+    "title": "Visual Check (general practice, no company procedure)",
+    "items": [
+     {
+      "id": "lifeboat_in_correct_position",
+      "text": "Lifeboat in correct position"
+     },
+     {
+      "id": "no_visible_damage_to_hull_or",
+      "text": "No visible damage to hull or fittings"
+     },
+     {
+      "id": "all_hatches_and_doors_close",
+      "text": "All hatches and doors close properly"
+     },
+     {
+      "id": "rigging_and_tackle_clear_of",
+      "text": "Rigging and tackle clear of fouling"
+     },
+     {
+      "id": "paintwork_intact_no_rust",
+      "text": "Paintwork intact, no rust"
+     }
+    ]
+   },
+   "next": {
+    "fail": "tell_officer_visual_check",
+    "pass": "equipment_check"
+   },
+   "wait": null
+  },
+  {
+   "id": "tell_officer_visual_check",
+   "block": "escalate",
+   "settings": {
+    "to_roles": [
+     "officer"
+    ],
+    "message": "Visual Check: something is not right or could not be checked. An officer is needed.",
+    "severity": "urgent",
+    "include_steps": [
+     "visual_check"
+    ]
+   },
+   "next": "equipment_check",
+   "wait": {
+    "for_event": "escalation_ack",
+    "timeout_min": 15,
+    "on_timeout": "tell_officer_visual_check"
+   }
+  },
+  {
+   "id": "equipment_check",
+   "block": "checklist",
+   "settings": {
+    "title": "Equipment Check (general practice, no company procedure)",
+    "items": [
+     {
+      "id": "oars_present_and_undamaged",
+      "text": "Oars present and undamaged"
+     },
+     {
+      "id": "spare_oar_stowed_correctly",
+      "text": "Spare oar stowed correctly"
+     },
+     {
+      "id": "life_jackets_in_good",
+      "text": "Life jackets in good condition"
+     },
+     {
+      "id": "manual_launching_appliance",
+      "text": "Manual launching appliance operational"
+     },
+     {
+      "id": "hydrostatic_release_unit",
+      "text": "Hydrostatic release unit secure"
+     }
+    ]
+   },
+   "next": {
+    "fail": "tell_officer_equipment_check",
+    "pass": "safety_equipment_check"
+   },
+   "wait": null
+  },
+  {
+   "id": "tell_officer_equipment_check",
+   "block": "escalate",
+   "settings": {
+    "to_roles": [
+     "officer"
+    ],
+    "message": "Equipment Check: something is not right or could not be checked. An officer is needed.",
+    "severity": "urgent",
+    "include_steps": [
+     "equipment_check"
+    ]
+   },
+   "next": "safety_equipment_check",
+   "wait": {
+    "for_event": "escalation_ack",
+    "timeout_min": 15,
+    "on_timeout": "tell_officer_equipment_check"
+   }
+  },
+  {
+   "id": "safety_equipment_check",
+   "block": "checklist",
+   "settings": {
+    "title": "Safety Equipment Check (general practice, no company procedure)",
+    "items": [
+     {
+      "id": "flare_gun_functional",
+      "text": "Flare gun functional"
+     },
+     {
+      "id": "bailer_in_place_free_of",
+      "text": "Bailer in place, free of blockage"
+     },
+     {
+      "id": "sea_dye_marker_present_and",
+      "text": "Sea dye marker present and undamaged"
+     },
+     {
+      "id": "first_aid_kit_complete_with",
+      "text": "First aid kit complete with supplies"
+     },
+     {
+      "id": "whistle_or_horn_working",
+      "text": "Whistle or horn working properly"
+     }
+    ]
+   },
+   "next": {
+    "fail": "tell_officer_safety",
+    "pass": "record"
+   },
+   "wait": null
+  },
+  {
+   "id": "tell_officer_safety",
+   "block": "escalate",
+   "settings": {
+    "to_roles": [
+     "officer"
+    ],
+    "message": "Safety Equipment Check: something is not right or could not be checked. An officer is needed.",
+    "severity": "urgent",
+    "include_steps": [
+     "safety_equipment_check"
+    ]
+   },
+   "next": "record",
+   "wait": {
+    "for_event": "escalation_ack",
+    "timeout_min": 15,
+    "on_timeout": "tell_officer_safety"
+   }
+  },
+  {
+   "id": "record",
+   "block": "template",
+   "settings": {
+    "template_id": "inspection_record",
+    "fields_from": [
+     "details",
+     "visual_check",
+     "tell_officer_visual_check",
+     "equipment_check",
+     "tell_officer_equipment_check",
+     "safety_equipment_check",
+     "tell_officer_safety"
+    ]
+   },
+   "next": null,
+   "wait": null
+  }
+ ]
+}

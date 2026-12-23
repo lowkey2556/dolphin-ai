@@ -6,6 +6,7 @@ export type Agent = Omit<Summary,'version'> & {
 }
 export type RecordView = {config:Agent, version:number}
 export type Question = {id:string, text:string}
+export type Generated = {config:Agent | null, errors:string[], notes:string[]}
 export type BuildResult = {config:Agent | null, questions:Question[], errors:string[]}
 
 // Thrown when the API refuses the token (expired or invalid): the app returns to sign-in.

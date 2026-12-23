@@ -173,7 +173,8 @@ def build_prompt(request: str, answers: dict[str, str], questions_left: int,
         "- All blocks below are available. Which block for what: values from the user (including gas "
         "readings and the space type) -> ask_inputs; checking readings -> rule_check; tick-off lists "
         "and inspection rounds -> checklist; training and tests -> quiz; answering from ship "
-        "documents -> search_docs; sign-off -> approval; alerting people -> escalate; "
+        "documents -> search_docs; sign-off -> approval; alerting people -> escalate; a failed check the "
+        "crew may be able to put right -> recover; "
         "records and reports -> template.\n"
         "- Missing details are never a reason to refuse: ask a question, or choose a sensible default "
         "and draft.\n"
@@ -187,7 +188,8 @@ def build_prompt(request: str, answers: dict[str, str], questions_left: int,
         "Document tags: " + ", ".join(tags),
         "Worked example: a complete, reviewed enclosed space entry agent. When a request needs gas "
         "readings, permits, approvals or escalation, follow its pattern (readings -> rule_check -> "
-        "escalate on fail; the permit rule_checks around the authorising approval; 'next' ids that "
+        "recover on fail, which goes back to the readings or to an escalate step; the permit rule_checks "
+        "around the one sign-off; 'next' ids that "
         "exist) and adapt the steps to the request. Use only the parts a request needs:\n"
         + worked_example(),
         f"Request: {request}",

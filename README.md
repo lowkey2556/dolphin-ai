@@ -98,6 +98,8 @@ Then open the web app at **http://localhost:8080** and sign in with a seeded log
 docker compose exec api python scripts/load_demo_agents.py --replace --clear-runs
 ```
 
+The demo agents' steps are generated, not written by hand. [`demo/jobs.yaml`](demo/jobs.yaml) says what each agent is for and who may run it; the local model picks the procedure sections and lays out the steps, and the result is saved in `demo/agents/`. After changing a job or a procedure, run `python scripts/generate_agents.py` (needs Ollama), read its notes and the diff, then load the agents again. **Agent Details → Generate steps again** does the same for one saved agent.
+
 | Screen | What it shows |
 | --- | --- |
 | Agents | Every saved agent: run it, or open it to read and edit its steps |
@@ -120,6 +122,7 @@ docker compose exec api python scripts/load_demo_agents.py --replace --clear-run
 | `POST` | `/builds` | Build an agent from a plain-words request |
 | `POST` | `/agents` | Save an agent; usable at once (wait for approval only if `agents_need_approval` is on) |
 | `GET` | `/agents` · `/agents/{id}` | Saved agents, with status and version |
+| `POST` | `/agents/{id}/generate` | Write an agent's steps again from its purpose and the procedures; returns a draft, saves nothing |
 | `PUT` | `/agents/{id}?version=…` | Edit an agent; a safety-critical one goes back for approval |
 | `POST` | `/agents/{id}/approve` | Master approves or rejects the exact version reviewed (with `pin`) |
 | `POST` | `/runs` | Start an agent |
@@ -156,6 +159,8 @@ ollama pull qwen2.5:7b
 ```
 
 Set `DOLPHIN_OLLAMA_URL` / `DOLPHIN_OLLAMA_MODEL` if Ollama isn't on `http://localhost:11434`. All rule sets are drafts for now, so demos need `DOLPHIN_ALLOW_DRAFT_RULE_SETS=1`. `RUN_BUILDER_ACCEPTANCE=1` runs the builder acceptance requests on the real model (slow on CPU).
+
+**Generated steps** ([`builder/generate.py`](builder/generate.py)): checklist items are copied word for word from the procedure paragraph they cite, so the model can't reword a safety step. For enclosed space entry the gas test, permit, sign-off, retests and evacuation always come from the reviewed steps in [`configs/ese_entry_m1.yaml`](configs/ese_entry_m1.yaml); the generated steps go around them. A job no procedure covers gets general good practice, and its checklists say so.
 
 ## 🧰 Tech stack
 

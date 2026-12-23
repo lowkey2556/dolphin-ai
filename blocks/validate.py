@@ -61,6 +61,40 @@ def _recovery_checks(config: AgentConfig) -> list[str]:
     return errors
 
 
+ATMOSPHERE_RULE_SET = "ese_atmosphere_v1"
+
+
+def _permit_path_checks(config: AgentConfig) -> list[str]:
+    """No way through the steps may reach the sign-off of an entry permit without passing the
+    gas check and the permit's validity check. Asked of every route, loops included."""
+    errors = []
+    policies = load_role_settings().approvals
+    steps = {s.id: s for s in config.steps}
+    for step in config.steps:
+        policy = policies.get(step.settings.get("policy", "")) if step.block == "approval" else None
+        if not policy or not policy.validity_rule_set:
+            continue
+        for rule_set in (ATMOSPHERE_RULE_SET, policy.validity_rule_set):
+            seen, todo = set(), [config.steps[0].id]
+            while todo:
+                at = steps.get(todo.pop())
+                if at is None or at.id in seen:
+                    continue
+                seen.add(at.id)
+                gate = (at.block == "rule_check" and at.settings.get("rule_set") == rule_set
+                        and not at.settings.get("permit_from"))
+                if gate and isinstance(at.next, dict):
+                    todo += [t for branch, t in at.next.items() if branch != "pass"]     # what a failed check leads to
+                elif not gate:
+                    todo += _targets(at)
+                else:
+                    todo += [at.next] if at.next else []      # one 'next' for pass and fail stops nobody
+            if step.id in seen:
+                errors.append(f"step '{step.id}': the permit can be signed without passing a rule_check with rule set "
+                              f"'{rule_set}'; every route to it must go through that check's 'pass' branch")
+    return errors
+
+
 def _strings(value) -> list[str]:
     if isinstance(value, str):
         return [value]
@@ -118,6 +152,7 @@ def validate_config(config: AgentConfig) -> list[str]:
     approval_steps = {s.id: s for s in config.steps if s.block == "approval"}
     errors += _validity_checks(config, approval_steps)
     errors += _recovery_checks(config)
+    errors += _permit_path_checks(config)
     uses_safety_block = False
     for step in config.steps:
         where = f"step '{step.id}'"

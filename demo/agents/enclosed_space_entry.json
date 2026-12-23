@@ -2,7 +2,7 @@
  "schema_version": "1.0",
  "id": "enclosed_space_entry",
  "name": "Enclosed space entry",
- "purpose": "Gas tests, permit and sign-offs before anyone enters a tank or void space",
+ "purpose": "Gas tests, permit and sign-off before anyone enters a tank or void space",
  "roles_allowed": [
   "crew",
   "officer",
@@ -63,59 +63,91 @@
       "label": "Permit validity asked for (hours)",
       "type": "number",
       "unit": "hours"
+     },
+     {
+      "name": "date_of_entry",
+      "label": "Date of Entry",
+      "type": "date"
+     },
+     {
+      "name": "time_of_entry",
+      "label": "Time of Entry",
+      "type": "text"
+     },
+     {
+      "name": "name_of_person_initiating",
+      "label": "Name of Person Initiating Entry",
+      "type": "text"
+     },
+     {
+      "name": "description_of_work_to_be",
+      "label": "Description of Work to be Performed",
+      "type": "text"
+     },
+     {
+      "name": "emergency_contact",
+      "label": "Emergency Contact Information",
+      "type": "text"
      }
     ]
    },
-   "next": "preconditions"
+   "next": "preconditions_for_entry",
+   "wait": null
   },
   {
-   "id": "preconditions",
+   "id": "preconditions_for_entry",
    "block": "checklist",
    "settings": {
-    "title": "Before gas testing (SMS-ESE-01 section 5)",
+    "title": "Preconditions for entry",
     "items": [
      {
-      "id": "risk_assessed",
-      "text": "Risk assessment done for this space",
+      "id": "hazards_from_the_risk",
+      "text": "Hazards from the risk assessment have been isolated or made safe as far as possible. (SMS-ESE-01 5.1)",
       "source_tag": "enclosed_space"
      },
      {
-      "id": "isolated",
-      "text": "Pipelines and power isolated",
-      "source_tag": "permit"
-     },
-     {
-      "id": "ventilated",
-      "text": "Space ventilated",
+      "id": "the_space_has_been",
+      "text": "The space has been thoroughly ventilated, by natural or mechanical means. (SMS-ESE-01 5.2)",
       "source_tag": "enclosed_space"
      },
      {
-      "id": "vent_stopped",
-      "text": "Ventilation stopped and conditions settled before the test",
-      "source_tag": "gas_testing"
+      "id": "communications_between_all",
+      "text": "Communications between all parties have been agreed and tested, and evacuation signals agreed. (SMS-ESE-01 5.5)",
+      "source_tag": "enclosed_space"
      },
      {
-      "id": "rescue_ready",
-      "text": "Rescue and resuscitation equipment at the entrance",
-      "source_tag": "rescue"
+      "id": "entrants_wear_calibrated",
+      "text": "Entrants wear calibrated personal gas detectors able to monitor oxygen, carbon monoxide and any other gas found in the risk assessment. (SMS-ESE-01 5.6)",
+      "source_tag": "enclosed_space"
      },
      {
-      "id": "comms",
-      "text": "Communications tested and evacuation signals agreed",
+      "id": "an_attendant_has_been",
+      "text": "An attendant has been nominated and briefed. (SMS-ESE-01 5.7)",
+      "source_tag": "enclosed_space"
+     },
+     {
+      "id": "rescue_and_resuscitation",
+      "text": "Rescue and resuscitation equipment is at the entrance, tested and ready, and the rescue plan (SMS-ESE-04) has been agreed. (SMS-ESE-01 5.8)",
+      "source_tag": "enclosed_space"
+     },
+     {
+      "id": "entrants_have_the_right",
+      "text": "Entrants have the right personal protective equipment. (SMS-ESE-01 5.9)",
       "source_tag": "enclosed_space"
      }
     ]
    },
    "next": {
-    "pass": "how_to_test",
-    "fail": "fix_preconditions"
-   }
+    "fail": "fix_preconditions_for_entry",
+    "pass": "pre_entry_preparation"
+   },
+   "wait": null
   },
   {
-   "id": "fix_preconditions",
+   "id": "fix_preconditions_for_entry",
    "block": "recover",
    "settings": {
-    "title": "Something is not ready. Do not enter.",
+    "title": "Preconditions for entry: not everything is ticked.",
     "procedure": {
      "query": "Preconditions for entry: ventilated, isolated, communications tested, rescue equipment at the entrance",
      "tags": [
@@ -124,9 +156,191 @@
     }
    },
    "next": {
-    "pass": "preconditions",
+    "pass": "preconditions_for_entry",
     "fail": "escalate_officer"
-   }
+   },
+   "wait": null
+  },
+  {
+   "id": "pre_entry_preparation",
+   "block": "checklist",
+   "settings": {
+    "title": "Pre-entry preparation",
+    "items": [
+     {
+      "id": "the_space_has_been_isolated",
+      "text": "The space has been isolated: connecting pipelines and valves blanked or isolated, and electrical power and equipment isolated. (SMS-ESE-02 3.2)",
+      "source_tag": "enclosed_space"
+     },
+     {
+      "id": "frequent_atmosphere_checks",
+      "text": "Frequent atmosphere checks are arranged while the space is occupied and after breaks. (SMS-ESE-02 3.4)",
+      "source_tag": "enclosed_space"
+     },
+     {
+      "id": "continuous_ventilation_is",
+      "text": "Continuous ventilation is arranged for the whole period of occupation and during breaks. (SMS-ESE-02 3.5)",
+      "source_tag": "enclosed_space"
+     },
+     {
+      "id": "access_and_lighting_are",
+      "text": "Access and lighting are adequate. (SMS-ESE-02 3.6)",
+      "source_tag": "enclosed_space"
+     },
+     {
+      "id": "rescue_equipment_suitable",
+      "text": "Rescue equipment suitable for the space (e.g. hoist, tripod) is ready. (SMS-ESE-02 3.7)",
+      "source_tag": "enclosed_space"
+     },
+     {
+      "id": "an_attendant_is_designated",
+      "text": "An attendant is designated to stay at the entrance. (SMS-ESE-02 3.9)",
+      "source_tag": "enclosed_space"
+     },
+     {
+      "id": "the_officer_of_the_watch",
+      "text": "The officer of the watch (bridge, engine room or cargo control room) has been told about the entry. (SMS-ESE-02 3.10)",
+      "source_tag": "enclosed_space"
+     },
+     {
+      "id": "communications_have_been",
+      "text": "Communications have been tested and emergency signals agreed. (SMS-ESE-02 3.11)",
+      "source_tag": "enclosed_space"
+     },
+     {
+      "id": "emergency_and_evacuation",
+      "text": "Emergency and evacuation procedures are understood by everyone involved. (SMS-ESE-02 3.12)",
+      "source_tag": "enclosed_space"
+     },
+     {
+      "id": "all_equipment_is_in_good",
+      "text": "All equipment is in good condition and was inspected before entry. (SMS-ESE-02 3.13)",
+      "source_tag": "enclosed_space"
+     },
+     {
+      "id": "personnel_are_properly",
+      "text": "Personnel are properly clothed and equipped. (SMS-ESE-02 3.14)",
+      "source_tag": "enclosed_space"
+     }
+    ]
+   },
+   "next": {
+    "fail": "fix_pre_entry_preparation",
+    "pass": "pre_entry_checks"
+   },
+   "wait": null
+  },
+  {
+   "id": "fix_pre_entry_preparation",
+   "block": "recover",
+   "settings": {
+    "title": "Pre-entry preparation: not everything is ticked.",
+    "procedure": {
+     "query": "Preconditions for entry: ventilated, isolated, communications tested, rescue equipment at the entrance",
+     "tags": [
+      "enclosed_space"
+     ]
+    }
+   },
+   "next": {
+    "pass": "pre_entry_preparation",
+    "fail": "escalate_officer"
+   },
+   "wait": null
+  },
+  {
+   "id": "pre_entry_checks",
+   "block": "checklist",
+   "settings": {
+    "title": "Pre-entry checks",
+    "items": [
+     {
+      "id": "i_understand_the",
+      "text": "I understand the communication procedure. (SMS-ESE-02 5.3)",
+      "source_tag": "enclosed_space"
+     },
+     {
+      "id": "i_have_agreed_a_reporting",
+      "text": "I have agreed a reporting interval. (SMS-ESE-02 5.4)",
+      "source_tag": "enclosed_space"
+     },
+     {
+      "id": "i_understand_the_emergency",
+      "text": "I understand the emergency and evacuation procedures. (SMS-ESE-02 5.5)",
+      "source_tag": "enclosed_space"
+     },
+     {
+      "id": "i_will_leave_the_space_at",
+      "text": "I will leave the space at once if ventilation fails or if gas readings move outside the agreed safe criteria. (SMS-ESE-02 5.6)",
+      "source_tag": "enclosed_space"
+     }
+    ]
+   },
+   "next": {
+    "fail": "fix_pre_entry_checks",
+    "pass": "before_testing"
+   },
+   "wait": null
+  },
+  {
+   "id": "fix_pre_entry_checks",
+   "block": "recover",
+   "settings": {
+    "title": "Pre-entry checks: not everything is ticked.",
+    "procedure": {
+     "query": "Preconditions for entry: ventilated, isolated, communications tested, rescue equipment at the entrance",
+     "tags": [
+      "enclosed_space"
+     ]
+    }
+   },
+   "next": {
+    "pass": "pre_entry_checks",
+    "fail": "escalate_officer"
+   },
+   "wait": null
+  },
+  {
+   "id": "before_testing",
+   "block": "checklist",
+   "settings": {
+    "title": "Before testing",
+    "items": [
+     {
+      "id": "complete_the_risk_assessment",
+      "text": "Complete the risk assessment for the space. It decides which toxic gases must be tested. (SMS-ESE-03 3.1)",
+      "source_tag": "enclosed_space"
+     },
+     {
+      "id": "stop_ventilation_and_let",
+      "text": "Stop ventilation and let conditions settle before testing, so readings are accurate. As a guide, stop ventilation for about 10 minutes before the pre-entry test. (SMS-ESE-03 3.2)",
+      "source_tag": "enclosed_space"
+     }
+    ]
+   },
+   "next": {
+    "fail": "fix_before_testing",
+    "pass": "how_to_test"
+   },
+   "wait": null
+  },
+  {
+   "id": "fix_before_testing",
+   "block": "recover",
+   "settings": {
+    "title": "Before testing: not everything is ticked.",
+    "procedure": {
+     "query": "Preconditions for entry: ventilated, isolated, communications tested, rescue equipment at the entrance",
+     "tags": [
+      "enclosed_space"
+     ]
+    }
+   },
+   "next": {
+    "pass": "before_testing",
+    "fail": "escalate_officer"
+   },
+   "wait": null
   },
   {
    "id": "how_to_test",
@@ -138,7 +352,8 @@
     ],
     "k": 3
    },
-   "next": "gas_readings"
+   "next": "gas_readings",
+   "wait": null
   },
   {
    "id": "gas_readings",
@@ -188,7 +403,8 @@
      }
     ]
    },
-   "next": "atmosphere_check"
+   "next": "atmosphere_check",
+   "wait": null
   },
   {
    "id": "atmosphere_check",
@@ -200,7 +416,8 @@
    "next": {
     "pass": "permit_validity",
     "fail": "fix_atmosphere"
-   }
+   },
+   "wait": null
   },
   {
    "id": "fix_atmosphere",
@@ -217,7 +434,8 @@
    "next": {
     "pass": "gas_readings",
     "fail": "escalate_officer"
-   }
+   },
+   "wait": null
   },
   {
    "id": "permit_validity",
@@ -229,7 +447,8 @@
    "next": {
     "pass": "permit_approval",
     "fail": "fix_permit"
-   }
+   },
+   "wait": null
   },
   {
    "id": "fix_permit",
@@ -246,7 +465,8 @@
    "next": {
     "pass": "space_details",
     "fail": "escalate_permit"
-   }
+   },
+   "wait": null
   },
   {
    "id": "escalate_officer",
@@ -263,12 +483,12 @@
      "permit_validity"
     ]
    },
+   "next": "preconditions_for_entry",
    "wait": {
     "for_event": "escalation_ack",
     "timeout_min": 15,
     "on_timeout": "escalate_officer"
-   },
-   "next": "preconditions"
+   }
   },
   {
    "id": "escalate_permit",
@@ -285,12 +505,12 @@
      "permit_approval"
     ]
    },
+   "next": "space_details",
    "wait": {
     "for_event": "escalation_ack",
     "timeout_min": 15,
     "on_timeout": "escalate_permit"
-   },
-   "next": "space_details"
+   }
   },
   {
    "id": "permit_approval",
@@ -301,18 +521,23 @@
     "subject": "Enclosed space entry permit",
     "show_steps": [
      "space_details",
-     "preconditions",
+     "preconditions_for_entry",
+     "pre_entry_preparation",
+     "pre_entry_checks",
+     "before_testing",
      "gas_readings",
      "atmosphere_check",
      "permit_validity"
     ]
    },
-   "wait": {
-    "for_event": "approval"
-   },
    "next": {
     "pass": "permit_record",
     "fail": "fix_permit"
+   },
+   "wait": {
+    "for_event": "approval",
+    "timeout_min": null,
+    "on_timeout": null
    }
   },
   {
@@ -322,14 +547,132 @@
     "template_id": "ese_entry_permit",
     "fields_from": [
      "space_details",
-     "preconditions",
+     "preconditions_for_entry",
+     "pre_entry_preparation",
+     "pre_entry_checks",
+     "before_testing",
      "gas_readings",
      "atmosphere_check",
      "permit_validity",
      "permit_approval"
     ]
    },
-   "next": "work_status"
+   "next": "before_going_in",
+   "wait": null
+  },
+  {
+   "id": "before_going_in",
+   "block": "checklist",
+   "settings": {
+    "title": "Before going in",
+    "items": [
+     {
+      "id": "the_atmosphere_has_been",
+      "text": "The atmosphere has been tested with certified, calibrated instruments in line with SMS-ESE-03, and every reading meets the acceptance criteria of rule set ese_atmosphere_v1. (SMS-ESE-01 5.3)",
+      "source_tag": "enclosed_space"
+     },
+     {
+      "id": "the_space_has_been_declared",
+      "text": "The space has been declared safe for entry and is properly lit. (SMS-ESE-01 5.4)",
+      "source_tag": "enclosed_space"
+     },
+     {
+      "id": "the_entry_permit_sms_ese_02",
+      "text": "The entry permit (SMS-ESE-02) has been issued. (SMS-ESE-01 5.10)",
+      "source_tag": "enclosed_space"
+     },
+     {
+      "id": "the_atmosphere_has_been_2",
+      "text": "The atmosphere has been tested and found safe (record the readings in section 4). (SMS-ESE-02 3.3)",
+      "source_tag": "enclosed_space"
+     },
+     {
+      "id": "i_have_been_instructed_and",
+      "text": "I have been instructed and permitted to enter by the master or the nominated responsible person. (SMS-ESE-02 5.1)",
+      "source_tag": "enclosed_space"
+     }
+    ]
+   },
+   "next": {
+    "fail": "fix_before_going_in",
+    "pass": "during_entry"
+   },
+   "wait": null
+  },
+  {
+   "id": "fix_before_going_in",
+   "block": "recover",
+   "settings": {
+    "title": "Before going in: not everything is ticked.",
+    "procedure": {
+     "query": "During entry: ventilation, testing, contact with the attendant",
+     "tags": [
+      "enclosed_space"
+     ]
+    }
+   },
+   "next": {
+    "pass": "before_going_in",
+    "fail": "escalate_officer"
+   },
+   "wait": null
+  },
+  {
+   "id": "during_entry",
+   "block": "checklist",
+   "settings": {
+    "title": "During entry",
+    "items": [
+     {
+      "id": "keep_ventilation_running",
+      "text": "Keep ventilation running while anyone is in the space. If ventilation fails, everyone leaves at once. (SMS-ESE-01 6.1)",
+      "source_tag": "enclosed_space"
+     },
+     {
+      "id": "test_the_atmosphere",
+      "text": "Test the atmosphere frequently while the space is occupied. Test more often when conditions change, for example a change in temperature, hot work, cleaning or sludge disturbance, or a change in trim or list. (SMS-ESE-01 6.2)",
+      "source_tag": "enclosed_space"
+     },
+     {
+      "id": "after_any_break_retest_the",
+      "text": "After any break, retest the atmosphere and record the result before anyone re-enters. (SMS-ESE-01 6.3)",
+      "source_tag": "enclosed_space"
+     },
+     {
+      "id": "entrants_leave_the_space",
+      "text": "Entrants leave the space immediately if their gas detector alarms, if they feel unwell, or if the attendant tells them to. (SMS-ESE-01 6.4)",
+      "source_tag": "enclosed_space"
+     },
+     {
+      "id": "entrants_report_to_the",
+      "text": "Entrants report to the attendant at the interval agreed on the permit. (SMS-ESE-01 6.5)",
+      "source_tag": "enclosed_space"
+     }
+    ]
+   },
+   "next": {
+    "fail": "fix_during_entry",
+    "pass": "work_status"
+   },
+   "wait": null
+  },
+  {
+   "id": "fix_during_entry",
+   "block": "recover",
+   "settings": {
+    "title": "During entry: not everything is ticked.",
+    "procedure": {
+     "query": "During entry: ventilation, testing, contact with the attendant",
+     "tags": [
+      "enclosed_space"
+     ]
+    }
+   },
+   "next": {
+    "pass": "during_entry",
+    "fail": "escalate_officer"
+   },
+   "wait": null
   },
   {
    "id": "work_status",
@@ -344,9 +687,10 @@
     ]
    },
    "next": {
-    "pass": "close_record",
+    "pass": "completion",
     "fail": "permit_in_date"
-   }
+   },
+   "wait": null
   },
   {
    "id": "permit_in_date",
@@ -359,7 +703,8 @@
    "next": {
     "pass": "retest_due",
     "fail": "permit_expired"
-   }
+   },
+   "wait": null
   },
   {
    "id": "permit_expired",
@@ -381,12 +726,12 @@
      ]
     }
    },
+   "next": "close_record",
    "wait": {
     "for_event": "escalation_ack",
     "timeout_min": 5,
     "on_timeout": "permit_expired"
-   },
-   "next": "close_record"
+   }
   },
   {
    "id": "retest_due",
@@ -399,12 +744,12 @@
     "message": "Atmosphere re-test due while the space is occupied (SMS-ESE-03 section 7).",
     "severity": "info"
    },
+   "next": "retest_readings",
    "wait": {
     "for_event": "timer",
     "timeout_min": 30,
     "on_timeout": "retest_readings"
-   },
-   "next": "retest_readings"
+   }
   },
   {
    "id": "retest_readings",
@@ -454,7 +799,8 @@
      }
     ]
    },
-   "next": "retest_check"
+   "next": "retest_check",
+   "wait": null
   },
   {
    "id": "retest_check",
@@ -466,7 +812,8 @@
    "next": {
     "pass": "work_status",
     "fail": "evacuate"
-   }
+   },
+   "wait": null
   },
   {
    "id": "evacuate",
@@ -488,12 +835,151 @@
      ]
     }
    },
+   "next": "close_record",
    "wait": {
     "for_event": "escalation_ack",
     "timeout_min": 5,
     "on_timeout": "evacuate"
+   }
+  },
+  {
+   "id": "completion",
+   "block": "checklist",
+   "settings": {
+    "title": "Completion",
+    "items": [
+     {
+      "id": "when_the_job_is_done_account",
+      "text": "When the job is done, account for every person and all equipment. (SMS-ESE-01 8.1)",
+      "source_tag": "enclosed_space"
+     },
+     {
+      "id": "secure_the_space_against",
+      "text": "Secure the space against entry and update the warning signs. (SMS-ESE-01 8.2)",
+      "source_tag": "enclosed_space"
+     },
+     {
+      "id": "inform_the_officer_of_the",
+      "text": "Inform the officer of the watch, and close the permit. (SMS-ESE-01 8.3)",
+      "source_tag": "enclosed_space"
+     }
+    ]
    },
-   "next": "close_record"
+   "next": {
+    "fail": "fix_completion",
+    "pass": "completion_of_job"
+   },
+   "wait": null
+  },
+  {
+   "id": "fix_completion",
+   "block": "recover",
+   "settings": {
+    "title": "Completion: not everything is ticked.",
+    "procedure": {
+     "query": "Completion: account for people and equipment, secure the space, close the permit",
+     "tags": [
+      "enclosed_space"
+     ]
+    }
+   },
+   "next": {
+    "pass": "completion",
+    "fail": "tell_officer_completion"
+   },
+   "wait": null
+  },
+  {
+   "id": "tell_officer_completion",
+   "block": "escalate",
+   "settings": {
+    "to_roles": [
+     "officer"
+    ],
+    "message": "The enclosed space entry could not be closed properly. The crew asked for an officer.",
+    "severity": "urgent",
+    "include_steps": [
+     "completion"
+    ]
+   },
+   "next": "completion_of_job",
+   "wait": {
+    "for_event": "escalation_ack",
+    "timeout_min": 15,
+    "on_timeout": "tell_officer_completion"
+   }
+  },
+  {
+   "id": "completion_of_job",
+   "block": "checklist",
+   "settings": {
+    "title": "Completion of job",
+    "items": [
+     {
+      "id": "job_completed_date_time",
+      "text": "Job completed (date, time). (SMS-ESE-02 9.1)",
+      "source_tag": "enclosed_space"
+     },
+     {
+      "id": "space_secured_against_entry",
+      "text": "Space secured against entry (date, time). (SMS-ESE-02 9.2)",
+      "source_tag": "enclosed_space"
+     },
+     {
+      "id": "officer_of_the_watch",
+      "text": "Officer of the watch informed (date, time). (SMS-ESE-02 9.3)",
+      "source_tag": "enclosed_space"
+     },
+     {
+      "id": "signed_by_the_responsible",
+      "text": "Signed by the responsible person supervising entry. (SMS-ESE-02 9.4)",
+      "source_tag": "enclosed_space"
+     }
+    ]
+   },
+   "next": {
+    "fail": "fix_completion_of_job",
+    "pass": "close_record"
+   },
+   "wait": null
+  },
+  {
+   "id": "fix_completion_of_job",
+   "block": "recover",
+   "settings": {
+    "title": "Completion of job: not everything is ticked.",
+    "procedure": {
+     "query": "Completion: account for people and equipment, secure the space, close the permit",
+     "tags": [
+      "enclosed_space"
+     ]
+    }
+   },
+   "next": {
+    "pass": "completion_of_job",
+    "fail": "tell_officer_completion_of"
+   },
+   "wait": null
+  },
+  {
+   "id": "tell_officer_completion_of",
+   "block": "escalate",
+   "settings": {
+    "to_roles": [
+     "officer"
+    ],
+    "message": "The enclosed space entry could not be closed properly. The crew asked for an officer.",
+    "severity": "urgent",
+    "include_steps": [
+     "completion_of_job"
+    ]
+   },
+   "next": "close_record",
+   "wait": {
+    "for_event": "escalation_ack",
+    "timeout_min": 15,
+    "on_timeout": "tell_officer_completion_of"
+   }
   },
   {
    "id": "close_record",
@@ -508,10 +994,15 @@
      "retest_check",
      "evacuate",
      "permit_in_date",
-     "permit_expired"
+     "permit_expired",
+     "before_going_in",
+     "during_entry",
+     "completion",
+     "completion_of_job"
     ]
    },
-   "next": null
+   "next": null,
+   "wait": null
   }
  ]
 }

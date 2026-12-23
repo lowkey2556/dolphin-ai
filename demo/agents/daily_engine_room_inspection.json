@@ -1,0 +1,321 @@
+{
+ "schema_version": "1.0",
+ "id": "daily_engine_room_inspection",
+ "name": "Daily engine room inspection",
+ "purpose": "Daily rounds of the engine room, recording what was checked and what needs attention",
+ "roles_allowed": [
+  "crew",
+  "officer",
+  "chief_engineer"
+ ],
+ "knowledge_tags": [
+  "engine_room",
+  "inspection",
+  "training"
+ ],
+ "rule_sets": [],
+ "risk_tier": "safety_critical",
+ "status": "draft",
+ "steps": [
+  {
+   "id": "details",
+   "block": "ask_inputs",
+   "settings": {
+    "fields": [
+     {
+      "name": "name",
+      "label": "Name",
+      "type": "text"
+     },
+     {
+      "name": "date",
+      "label": "Date",
+      "type": "date"
+     },
+     {
+      "name": "shift",
+      "label": "Shift",
+      "type": "text"
+     },
+     {
+      "name": "engine_room_rounds_start",
+      "label": "Engine Room Rounds Start Time",
+      "type": "text"
+     },
+     {
+      "name": "engine_room_rounds_end_time",
+      "label": "Engine Room Rounds End Time",
+      "type": "text"
+     }
+    ]
+   },
+   "next": "how_to",
+   "wait": null
+  },
+  {
+   "id": "how_to",
+   "block": "search_docs",
+   "settings": {
+    "query": "How do you verify the dead-man alarm is functioning properly before starting your rounds in an unattended machinery space (UMS)?",
+    "tags": [
+     "engine_room"
+    ],
+    "k": 3
+   },
+   "next": "before_the_round",
+   "wait": null
+  },
+  {
+   "id": "before_the_round",
+   "block": "checklist",
+   "settings": {
+    "title": "Before the round",
+    "items": [
+     {
+      "id": "read_the_engine_room_log_and",
+      "text": "Read the engine room log and the handover notes from the previous watch. (SMS-ER-01 3.1)",
+      "source_tag": "engine_room"
+     },
+     {
+      "id": "check_which_machinery_is",
+      "text": "Check which machinery is running, on standby or isolated for maintenance. Do not operate isolated equipment. (SMS-ER-01 3.2)",
+      "source_tag": "engine_room"
+     },
+     {
+      "id": "wear_the_required_ppe_boiler",
+      "text": "Wear the required PPE: boiler suit, safety shoes, hearing protection, gloves and eye protection. (SMS-ER-01 3.3)",
+      "source_tag": "engine_room"
+     },
+     {
+      "id": "tell_the_bridge_or_the_duty",
+      "text": "Tell the bridge or the duty engineer before starting rounds if the engine room is unattended (UMS). (SMS-ER-01 3.4)",
+      "source_tag": "engine_room"
+     }
+    ]
+   },
+   "next": {
+    "fail": "fix_before_the_round",
+    "pass": "inspection_route_and_checks"
+   },
+   "wait": null
+  },
+  {
+   "id": "fix_before_the_round",
+   "block": "recover",
+   "settings": {
+    "title": "Before the round: not everything is ticked.",
+    "procedure": {
+     "query": "Abnormal findings: what to do and who to report to",
+     "tags": [
+      "engine_room"
+     ]
+    }
+   },
+   "next": {
+    "pass": "before_the_round",
+    "fail": "tell_officer_before_the"
+   },
+   "wait": null
+  },
+  {
+   "id": "tell_officer_before_the",
+   "block": "escalate",
+   "settings": {
+    "to_roles": [
+     "officer"
+    ],
+    "message": "Before the round: something is not right or could not be checked. An officer is needed.",
+    "severity": "urgent",
+    "include_steps": [
+     "before_the_round"
+    ]
+   },
+   "next": "inspection_route_and_checks",
+   "wait": {
+    "for_event": "escalation_ack",
+    "timeout_min": 15,
+    "on_timeout": "tell_officer_before_the"
+   }
+  },
+  {
+   "id": "inspection_route_and_checks",
+   "block": "checklist",
+   "settings": {
+    "title": "Inspection route and checks",
+    "items": [
+     {
+      "id": "main_engine_check",
+      "text": "Main engine: check lubricating oil and cooling water pressures and temperatures against the normal ranges in the maker's manual; look for leaks, unusual noise and vibration; check the cylinder exhaust temperatures for balance. (SMS-ER-01 4.1)",
+      "source_tag": "engine_room"
+     },
+     {
+      "id": "generators_check_load",
+      "text": "Generators: check load sharing, lubricating oil pressure, cooling water temperature and exhaust temperatures; look for leaks. (SMS-ER-01 4.2)",
+      "source_tag": "engine_room"
+     },
+     {
+      "id": "purifiers_check_for_normal",
+      "text": "Purifiers: check for normal operation, sludge discharge and leaks. (SMS-ER-01 4.3)",
+      "source_tag": "engine_room"
+     },
+     {
+      "id": "boiler_check_water_level_in",
+      "text": "Boiler: check water level in the gauge glass, steam pressure and burner operation. (SMS-ER-01 4.4)",
+      "source_tag": "engine_room"
+     },
+     {
+      "id": "pumps_and_compressors_check",
+      "text": "Pumps and compressors: check pressures, gland leakage, bearing temperatures by touch where safe, and unusual noise. (SMS-ER-01 4.5)",
+      "source_tag": "engine_room"
+     },
+     {
+      "id": "steering_gear_room_check_oil",
+      "text": "Steering gear room: check oil level, leaks and that the space is clean. (SMS-ER-01 4.6)",
+      "source_tag": "engine_room"
+     },
+     {
+      "id": "tanks_and_bilges_check_bilge",
+      "text": "Tanks and bilges: check bilge levels and bilge alarm function; record sounding of daily service and settling tanks. (SMS-ER-01 4.7)",
+      "source_tag": "engine_room"
+     },
+     {
+      "id": "fire_safety_check_that_fire",
+      "text": "Fire safety: check that fire doors are closed, escape routes are clear, fire extinguishers are in place, and that there is no oil-soaked lagging or rags near hot surfaces. (SMS-ER-01 4.8)",
+      "source_tag": "engine_room"
+     },
+     {
+      "id": "housekeeping_report_oil",
+      "text": "Housekeeping: report oil leaks, drips onto hot surfaces and blocked drains immediately. (SMS-ER-01 4.9)",
+      "source_tag": "engine_room"
+     }
+    ]
+   },
+   "next": {
+    "fail": "fix_inspection_route_and",
+    "pass": "recording"
+   },
+   "wait": null
+  },
+  {
+   "id": "fix_inspection_route_and",
+   "block": "recover",
+   "settings": {
+    "title": "Inspection route and checks: not everything is ticked.",
+    "procedure": {
+     "query": "Abnormal findings: what to do and who to report to",
+     "tags": [
+      "engine_room"
+     ]
+    }
+   },
+   "next": {
+    "pass": "inspection_route_and_checks",
+    "fail": "tell_officer_inspection"
+   },
+   "wait": null
+  },
+  {
+   "id": "tell_officer_inspection",
+   "block": "escalate",
+   "settings": {
+    "to_roles": [
+     "officer"
+    ],
+    "message": "Inspection route and checks: something is not right or could not be checked. An officer is needed.",
+    "severity": "urgent",
+    "include_steps": [
+     "inspection_route_and_checks"
+    ]
+   },
+   "next": "recording",
+   "wait": {
+    "for_event": "escalation_ack",
+    "timeout_min": 15,
+    "on_timeout": "tell_officer_inspection"
+   }
+  },
+  {
+   "id": "recording",
+   "block": "checklist",
+   "settings": {
+    "title": "Recording",
+    "items": [
+     {
+      "id": "record_readings_in_the",
+      "text": "Record readings in the engine room log at the times set by the chief engineer. (SMS-ER-01 6.1)",
+      "source_tag": "engine_room"
+     },
+     {
+      "id": "record_defects_in_the_defect",
+      "text": "Record defects in the defect list and the planned maintenance system. (SMS-ER-01 6.2)",
+      "source_tag": "engine_room"
+     }
+    ]
+   },
+   "next": {
+    "fail": "fix_recording",
+    "pass": "record"
+   },
+   "wait": null
+  },
+  {
+   "id": "fix_recording",
+   "block": "recover",
+   "settings": {
+    "title": "Recording: not everything is ticked.",
+    "procedure": {
+     "query": "Abnormal findings: what to do and who to report to",
+     "tags": [
+      "engine_room"
+     ]
+    }
+   },
+   "next": {
+    "pass": "recording",
+    "fail": "tell_officer_recording"
+   },
+   "wait": null
+  },
+  {
+   "id": "tell_officer_recording",
+   "block": "escalate",
+   "settings": {
+    "to_roles": [
+     "officer"
+    ],
+    "message": "Recording: something is not right or could not be checked. An officer is needed.",
+    "severity": "urgent",
+    "include_steps": [
+     "recording"
+    ]
+   },
+   "next": "record",
+   "wait": {
+    "for_event": "escalation_ack",
+    "timeout_min": 15,
+    "on_timeout": "tell_officer_recording"
+   }
+  },
+  {
+   "id": "record",
+   "block": "template",
+   "settings": {
+    "template_id": "inspection_record",
+    "fields_from": [
+     "details",
+     "before_the_round",
+     "fix_before_the_round",
+     "tell_officer_before_the",
+     "inspection_route_and_checks",
+     "fix_inspection_route_and",
+     "tell_officer_inspection",
+     "recording",
+     "fix_recording",
+     "tell_officer_recording"
+    ]
+   },
+   "next": null,
+   "wait": null
+  }
+ ]
+}
