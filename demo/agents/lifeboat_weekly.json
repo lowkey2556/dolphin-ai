@@ -2,7 +2,7 @@
  "schema_version": "1.0",
  "id": "lifeboat_inspection_checklist",
  "name": "Lifeboat inspection checklist",
- "purpose": "Weekly lifeboat inspection; anything not right goes straight to the officer",
+ "purpose": "Weekly lifeboat inspection; if something is not right, fix it with guided steps or refer it to the officer",
  "roles_allowed": [
   "crew",
   "officer",
@@ -91,6 +91,24 @@
    },
    "next": {
     "pass": "inspection_record",
+    "fail": "fix_defects"
+   },
+   "wait": null
+  },
+  {
+   "id": "fix_defects",
+   "block": "recover",
+   "settings": {
+    "title": "Something is not right with the lifeboat",
+    "procedure": {
+     "query": "What to do when a lifeboat inspection finds a defect",
+     "tags": [
+      "lifeboat"
+     ]
+    }
+   },
+   "next": {
+    "pass": "inspection_checklist",
     "fail": "escalate_officer"
    },
    "wait": null
@@ -115,7 +133,7 @@
     "to_roles": [
      "officer"
     ],
-    "message": "Inspection checklist failed. Please review the issues and take necessary actions.",
+    "message": "Lifeboat inspection failed and the crew asked for an officer. Please review the items that are not right.",
     "severity": "urgent"
    },
    "next": null,

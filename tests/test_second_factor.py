@@ -138,6 +138,8 @@ def start(client, who, h2s):
     rid = client.post("/runs", json={"config_id": "ese_entry_m1"}, headers=who).json()["run_id"]
     for ev in (DETAILS, TICKED, readings(h2s)):
         client.post(f"/runs/{rid}/events", json=ev, headers=who).raise_for_status()
+    if h2s:                                                            # NO-GO: ask for an officer
+        client.post(f"/runs/{rid}/events", json={"choice": "refer"}, headers=who).raise_for_status()
     return rid
 
 
@@ -148,7 +150,7 @@ def test_escalation_ack_needs_the_pin_and_is_logged(client):
     r = client.post(ev, json={"ack": True}, headers=master)
     assert r.status_code == 403 and "PIN" in r.text
     r = client.post(ev, json={"ack": True, "pin": PIN}, headers=master)
-    assert r.status_code == 200 and r.json()["current_step"] == "gas_readings"
+    assert r.status_code == 200 and r.json()["current_step"] == "preconditions"
     [row] = log(client, action="escalation_ack")
     assert row["target"] == rid and row["username"] == "master1" and row["detail"]["step"] == "escalate_officer"
     assert row["detail"]["to_roles"] == ["officer"] and row["device_id"] == "bridge-tablet-2"
@@ -163,17 +165,18 @@ def test_escalation_ack_needs_the_pin_and_is_logged(client):
 
 def test_permit_decisions_need_the_pin_and_are_logged(client):
     off, chief, master = token(client, "off1"), token(client, "chief1"), token(client, "master1")
+    rejected = start(client, off, h2s=0)
+    r = client.post(f"/runs/{rejected}/events", json={"decision": "reject", "pin": PIN}, headers=master)
+    assert r.status_code == 200 and r.json()["current_step"] == "fix_permit"
     rid = start(client, off, h2s=0)
     ev = f"/runs/{rid}/events"
     assert client.get(f"/runs/{rid}", headers=off).json()["current_step"] == "permit_approval"
     assert client.post(ev, json={"decision": "approve"}, headers=chief).status_code == 403
     r = client.post(ev, json={"decision": "approve", "pin": PIN, "comment": "ok"}, headers=chief)
-    assert r.status_code == 200 and r.json()["current_step"] == "permit_authorise"
-    r = client.post(ev, json={"decision": "reject", "pin": PIN}, headers=master)
-    assert r.status_code == 200, r.text
-    rows = log(client, target=rid)
-    assert [(x["action"], x["username"], x["detail"]["step"]) for x in rows] == [
-        ("permit_reject", "master1", "permit_authorise"), ("permit_approve", "chief1", "permit_approval")]
+    assert r.status_code == 200 and r.json()["current_step"] == "work_status"   # one sign-off is enough
+    for target, expected in ((rejected, ("permit_reject", "master1")), (rid, ("permit_approve", "chief1"))):
+        [row] = log(client, target=target)
+        assert (row["action"], row["username"]) == expected and row["detail"]["step"] == "permit_approval"
 
 
 # --- role changes ---

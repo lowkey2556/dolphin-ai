@@ -48,7 +48,7 @@ flowchart TD
     R --> L[("🔒 Audit log, append-only")]
 ```
 
-Every agent is a combination of eight **blocks**:
+Every agent is a combination of nine **blocks**:
 
 | Block | What it does |
 | --- | --- |
@@ -57,7 +57,8 @@ Every agent is a combination of eight **blocks**:
 | `rule_check` | Checks readings against an approved rule set: GO or NO-GO |
 | `checklist` | Items to tick before continuing |
 | `quiz` | Multiple-choice questions for training, each answer cited |
-| `approval` | Waits for the right person, e.g. the master authorising a permit |
+| `approval` | Waits for the right person, e.g. the chief officer signing an entry permit |
+| `recover` | After a failed check: shows the matching section of the approved procedures, or refers the problem to an officer. Either way the check is repeated |
 | `escalate` | Alerts officers when something fails, with a timeout |
 | `template` | Fixed-wording records: entry permit, gas test record |
 
@@ -70,7 +71,7 @@ Every agent is a combination of eight **blocks**:
 | Missing or unusable reading | Always NO-GO |
 | Permit length | Never more than 8 hours; a permit that expires during entry orders everyone out ([`rules/ese_permit_v1.yaml`](rules/ese_permit_v1.yaml)) |
 | Gas detector calibration | Overdue or missing date → NO-GO (MSC.581(110) para 7.2) |
-| Who approves | Company settings in [`rules/policy/roles.yaml`](rules/policy/roles.yaml): permit prepared by the chief officer or chief engineer, authorised by the master |
+| Who approves | Company settings in [`rules/policy/roles.yaml`](rules/policy/roles.yaml): one sign-off per entry permit, by the chief officer (deck spaces), the chief engineer (engine spaces) or the master |
 | High-risk requests | Enclosed space, gas testing, hot work, isolation, work at height → safety-critical, needs the master's approval ([`rules/policy/risk_tiers.yaml`](rules/policy/risk_tiers.yaml)) |
 | Four eyes | Nobody approves their own request |
 | PIN for senior roles | Officers, masters and admins confirm agent approvals, permit decisions, escalation acknowledgements and role changes with a personal PIN, hashed and checked on the ship's own server (works offline). Five wrong PINs lock it for 15 minutes. |
@@ -124,6 +125,7 @@ docker compose exec api python scripts/load_demo_agents.py --replace --clear-run
 | `POST` | `/runs` | Start an agent |
 | `POST` | `/runs/{id}/events` | Answer a step: values, ticks, approval… (senior roles add `pin` to approve or acknowledge) |
 | `GET` | `/runs/{id}` | Where a run is |
+| `GET` | `/runs/{id}/procedure` | What the approved documents say to do about the alert this run is waiting on |
 | `GET` | `/runs` | My runs, and runs waiting for my approval or acknowledgement |
 | `GET` | `/blocks` · `/rule-sets` · `/approval-policies` | What the builder can use |
 | `GET` | `/audit` · `/audit/verify` | Audit log and tamper check |
@@ -173,7 +175,7 @@ No LangChain, no GPU, no paid APIs.
 ```
 contracts/     shared models and interfaces (changed only by a jointly reviewed PR)
 builder/       local-model provider (Ollama) and build_agent: request to checked config
-blocks/        the 8 blocks, their settings schemas, config validator, report templates
+blocks/        the 9 blocks, their settings schemas, config validator, report templates
 rules/         rule sets, check_rules(), risk tiers and role settings (rules/policy/)
 knowledge/     PDF parsing, embeddings, FAISS index, hybrid search, eval sets, quiz banks
 records/       logins, roles and the append-only audit log

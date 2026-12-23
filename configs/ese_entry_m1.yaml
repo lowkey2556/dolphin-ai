@@ -35,7 +35,14 @@ steps:
         - {id: vent_stopped, text: "Ventilation stopped and conditions settled before the test", source_tag: gas_testing}
         - {id: rescue_ready, text: Rescue and resuscitation equipment at the entrance, source_tag: rescue}
         - {id: comms, text: Communications tested and evacuation signals agreed, source_tag: enclosed_space}
-    next: {pass: how_to_test, fail: escalate_officer}
+    next: {pass: how_to_test, fail: fix_preconditions}
+
+  - id: fix_preconditions          # crew put it right, or refer it to an officer
+    block: recover
+    settings:
+      title: Something is not ready. Do not enter.
+      procedure: {query: "Preconditions for entry: ventilated, isolated, communications tested, rescue equipment at the entrance", tags: [enclosed_space]}
+    next: {pass: preconditions, fail: escalate_officer}
 
   - id: how_to_test
     block: search_docs
@@ -62,49 +69,64 @@ steps:
   - id: atmosphere_check
     block: rule_check
     settings: {rule_set: ese_atmosphere_v1, readings_from: gas_readings}
-    next: {pass: permit_validity, fail: escalate_officer}
+    next: {pass: permit_validity, fail: fix_atmosphere}
+
+  - id: fix_atmosphere             # done -> new readings, so a NO-GO only clears with a new test
+    block: recover
+    settings:
+      title: "NO-GO: do not enter. Make the space safe, then test again."
+      procedure: {query: "If the readings fail: ventilate further, wait, then retest", tags: [gas_testing]}
+    next: {pass: gas_readings, fail: escalate_officer}
 
   - id: permit_validity            # never more than the rule set's maximum (8 hours)
     block: rule_check
     settings: {rule_set: ese_permit_v1, readings_from: space_details}
-    next: {pass: permit_approval, fail: escalate_officer}
+    next: {pass: permit_approval, fail: fix_permit}
+
+  - id: fix_permit                 # hours too long, or the officer rejected the permit
+    block: recover
+    settings:
+      title: The permit can't be issued yet. Do not enter.
+      procedure: {query: Use of this permit and its validity period, tags: [permit]}
+    next: {pass: space_details, fail: escalate_permit}
 
   - id: escalate_officer
     block: escalate
     settings:
       to_roles: [officer]
-      message: "NO-GO: preconditions not met or gas test failed. Do not enter. Ventilate, then retest."
+      message: "NO-GO: preconditions not met or gas test failed. Do not enter. The crew asked for an officer."
       severity: urgent
       include_steps: [space_details, atmosphere_check, permit_validity]
     # TODO-VERIFY: officer response time is a company decision; 15 is a placeholder.
     wait: {for_event: escalation_ack, timeout_min: 15, on_timeout: escalate_officer}
-    next: gas_readings            # loop: gas re-test after ventilation
+    next: preconditions           # after the officer's help: every check again
 
-  - id: permit_approval            # prepared by the responsible officer for this space
+  - id: escalate_permit
+    block: escalate
+    settings:
+      to_roles: [officer]
+      message: "Entry permit not issued. Do not enter. The crew asked for an officer."
+      severity: urgent
+      include_steps: [space_details, permit_validity, permit_approval]
+    wait: {for_event: escalation_ack, timeout_min: 15, on_timeout: escalate_permit}
+    next: space_details
+
+  - id: permit_approval            # one sign-off: the responsible officer for this space, or the master
     block: approval
     settings:
-      policy: entry_permit_prepare
+      policy: entry_permit_sign_off
       space_type_from: space_details
-      subject: Enclosed space entry permit (prepare)
+      subject: Enclosed space entry permit
       show_steps: [space_details, preconditions, gas_readings, atmosphere_check, permit_validity]
     wait: {for_event: approval}
-    next: {pass: permit_authorise, fail: escalate_officer}
-
-  - id: permit_authorise           # authorised by the master
-    block: approval
-    settings:
-      policy: entry_permit_authorise
-      subject: Enclosed space entry permit (authorise)
-      show_steps: [space_details, gas_readings, atmosphere_check, permit_approval]
-    wait: {for_event: approval}
-    next: {pass: permit_record, fail: escalate_officer}
+    next: {pass: permit_record, fail: fix_permit}
 
   - id: permit_record
     block: template
     settings:
       template_id: ese_entry_permit
       fields_from: [space_details, preconditions, gas_readings, atmosphere_check, permit_validity,
-                    permit_approval, permit_authorise]
+                    permit_approval]
     next: work_status
 
   - id: work_status
@@ -117,7 +139,7 @@ steps:
 
   - id: permit_in_date             # the issued permit has not expired
     block: rule_check
-    settings: {rule_set: ese_permit_v1, readings_from: space_details, permit_from: permit_authorise}
+    settings: {rule_set: ese_permit_v1, readings_from: space_details, permit_from: permit_approval}
     next: {pass: retest_due, fail: permit_expired}
 
   - id: permit_expired
@@ -127,6 +149,7 @@ steps:
       message: "PERMIT EXPIRED: everyone leaves the space now. A new permit is needed before re-entry."
       severity: emergency
       include_steps: [permit_in_date]
+      procedure: {query: "Emergency response steps: raise the alarm, stop other entries, muster", tags: [emergency]}
     wait: {for_event: escalation_ack, timeout_min: 5, on_timeout: permit_expired}
     next: close_record
 
@@ -166,6 +189,7 @@ steps:
       message: "EVACUATE: re-test failed. Everyone leaves the space now. Permit is void."
       severity: emergency
       include_steps: [retest_check]
+      procedure: {query: "Emergency response steps: raise the alarm, stop other entries, muster", tags: [emergency]}
     wait: {for_event: escalation_ack, timeout_min: 5, on_timeout: evacuate}
     next: close_record
 

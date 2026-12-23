@@ -375,3 +375,13 @@ mark{background:var(--sunk);color:var(--ink-2);border:1px solid var(--line);bord
   .side.collapsed :is(.back span,.side-nav span){display:inline}.side.collapsed :is(.agent-card b,.agent-card p,.recent){display:block}
   .side.collapsed .side-top{flex-direction:row}.side.collapsed .side-nav button{justify-content:flex-start;padding:0 12px}.side.collapsed .agent-card{padding:16px}}
 @media print{.handle{display:none}}
+
+/* recovery steps or an officer (Run.tsx) */
+.recover{display:flex;flex-direction:column;gap:14px}
+.recover>p{margin:0}
+.recover .why{margin:0;padding-left:20px}
+.recover .choice{border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.procedure ol{list-style:none;padding:0;margin:8px 0}
+.procedure li{display:flex;gap:12px;padding:7px 0;border-bottom:1px solid var(--line)}
+.procedure .sec{flex:0 0 34px;font-weight:600;color:var(--ink-2)}
+.cap-recover{background:var(--c-orange-l);color:var(--c-orange)}

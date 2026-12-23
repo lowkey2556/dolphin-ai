@@ -1,11 +1,15 @@
+import {useEffect, useState} from 'react'
 import {Icon} from './icons'
-import {isSenior, openDocument, type Citation, type Field, type HistoryEntry, type RunView, type Session} from './api'
+import {isSenior, openDocument, request, type Citation, type Field, type HistoryEntry, type Passage, type RunView, type Session} from './api'
 
 export const label = (text:string) => text.replaceAll('_',' ')
 /** 'space_details' → 'Space details' */
 export const sentence = (id:string) => { const t = label(id); return t.charAt(0).toUpperCase() + t.slice(1) }
 
 export const OUTCOME:Record<string,string> = {pass:'Pass', fail:'Fail', done:'Done'}
+
+/** Choosing an officer over the recovery steps is not a failure, so it doesn't read as one. */
+export const outcomeText = (h:HistoryEntry) => h.block==='recover' ? (h.outcome==='pass' ? 'Steps done' : 'Referred') : OUTCOME[h.outcome] ?? h.outcome
 
 export function statusText(status:string){
   return ({waiting_input:'Your turn', waiting_event:'Waiting', finished:'Finished', stopped:'Stopped', running:'Running'} as Record<string,string>)[status] ?? status
@@ -14,6 +18,26 @@ export function statusText(status:string){
 export function download(text:string, name:string){
   const url = URL.createObjectURL(new Blob([text],{type:'text/markdown'}))
   const a = Object.assign(document.createElement('a'),{href:url,download:name}); a.click(); URL.revokeObjectURL(url)
+}
+
+/** Steps from the approved documents, in the document's own order. */
+export function Procedure({steps,token}:{steps:Passage[],token:string}){
+  const c = steps[0].citation
+  return <div className="procedure">
+    <ol>{steps.map((s,i)=><li key={i}><span className="sec">{s.citation.section}</span><span>{s.text}</span></li>)}</ol>
+    <Cite c={c} token={token}/>
+  </div>
+}
+
+/** What to do now, under an alert. Loaded after the alert has gone out, so it never holds the alert up. */
+function AlertProcedure({run,token}:{run:RunView,token:string}){
+  const [steps,show] = useState<Passage[]>([])
+  useEffect(()=>{
+    let live = true
+    request<Passage[]>('/runs/'+run.run_id+'/procedure',token).then(s=>{ if(live) show(s) }).catch(()=>{})   // the alert stands without it
+    return ()=>{ live = false }
+  },[run.run_id,run.current_step])
+  return steps.length ? <><b>While help is on the way</b><Procedure steps={steps} token={token}/></> : null
 }
 
 /** A finished step: its outcome, message and the evidence behind it. */
@@ -26,7 +50,7 @@ export function Cite({c,token}:{c:Citation,token:string}){
 export function Done({entry,output,token}:{entry:HistoryEntry,output:any,token:string}){
   const go = entry.block==='rule_check' ? entry.outcome==='pass' : undefined   // this entry's own result, not a later retest's
   return <li className={'done '+entry.outcome}>
-    <b>{sentence(entry.step)}</b> <span className="outcome">{OUTCOME[entry.outcome] ?? entry.outcome}</span>
+    <b>{sentence(entry.step)}</b> <span className="outcome">{outcomeText(entry)}</span>
     {entry.message && <p className={go===true?'go':go===false?'nogo':''}>{entry.message}</p>}
     {entry.block==='rule_check' && output?.results?.length>0 && <table><tbody>
       {output.results.map((r:any,i:number)=><tr key={i} className={r.passed?'':'bad'}>
@@ -40,9 +64,12 @@ export function Done({entry,output,token}:{entry:HistoryEntry,output:any,token:s
       <li key={i} className={m.right?'':'bad'}><span className={'chk '+(m.right?'ok':'bad')}><Icon name={m.right?'check':'cross'} size={15}/></span> {m.text}{!m.right && m.explanation && <small> — {m.explanation}</small>}</li>)}</ul>}
     {entry.block==='escalate' && output?.alert && <p className={'alert '+output.alert.severity}>
       {String(output.alert.severity).toUpperCase()} → {output.alert.to_roles.map(label).join(', ')}: {output.alert.message}</p>}
+    {entry.block==='recover' && entry.outcome==='fail' && output?.comment && <p><small>“{output.comment}”</small></p>}
+    {entry.block==='recover' && entry.outcome==='pass' && output?.steps?.length>0 && <details><summary>Steps followed</summary>
+      <Procedure steps={output.steps} token={token}/></details>}
     {entry.block==='approval' && output?.by && <p><small>{output.approved?'Approved':'Rejected'} by {output.by.username}
       {output.comment && ' — “'+output.comment+'”'}</small></p>}
-    {entry.citations?.length>0 && entry.block!=='search_docs' && <small>Sources: {entry.citations.map(c=>c.doc_id+' §'+c.section).join(', ')}</small>}
+    {entry.citations?.length>0 && entry.block!=='search_docs' && entry.block!=='recover' && <small>Sources: {entry.citations.map(c=>c.doc_id+' §'+c.section).join(', ')}</small>}
   </li>
 }
 
@@ -61,11 +88,12 @@ export function Step({run,user,busy,send}:{run:RunView,user:Session,busy:boolean
   if(p.kind==='wait'){
     if(p.for_event==='timer') return <form className="step" onSubmit={submit(()=>({ack:true}))}>
       <p>Timer: {p.timeout_min} min. Continue when it is time.</p><button disabled={busy}>Continue</button></form>
-    if(!senior) return <p className="step">Alert sent. Waiting for an officer to acknowledge it on their screen.
-      This page updates by itself.</p>
+    if(!senior || run.yours) return <div className="step"><p>Alert sent. Waiting for an officer to acknowledge it on their screen.
+      This page updates by itself.</p><AlertProcedure run={run} token={user.access_token}/></div>
     return <form className="step" onSubmit={submit(()=>({ack:true}))}>
       <p>An alert is waiting for someone to acknowledge it{p.timeout_min ? ` (response time ${p.timeout_min} min)` : ''}.
         The person running the agent can't acknowledge their own alert.</p>
+      <AlertProcedure run={run} token={user.access_token}/>
       {pin}<button disabled={busy}>Acknowledge alert</button></form>
   }
   if(!run.yours && p.block!=='approval')
@@ -80,6 +108,7 @@ export function Step({run,user,busy,send}:{run:RunView,user:Session,busy:boolean
     {(p.items??[]).map(it=><label key={it.id} className="tick"><input type="checkbox" name="ticked" value={it.id}/>{it.text}</label>)}
     <small>Leave a box empty if that item is not OK.</small>
     <button disabled={busy}>Submit checklist</button></form>
+  if(p.block==='recover') return <Recover run={run} busy={busy} send={send} token={user.access_token}/>
   if(p.block==='quiz') return <form className="step" onSubmit={submit(f=>({answers:(p.questions??[]).map((_,i)=>Number(f.get('q'+i)))}))}>
     <b>{p.title}</b>
     {(p.questions??[]).map((q,i)=><fieldset key={i}><legend>{i+1}. {q.text}</legend>
@@ -103,6 +132,29 @@ export function Step({run,user,busy,send}:{run:RunView,user:Session,busy:boolean
     </form>
   }
   return <p>Waiting…</p>
+}
+
+/** A check failed: follow the procedure's steps, or refer it to an officer. */
+function Recover({run,busy,send,token}:{run:RunView,busy:boolean,send:(e:Record<string,unknown>)=>void,token:string}){
+  const p = run.prompt
+  const steps = p.steps ?? []
+  const last = run.history[run.history.length-1]
+  const output = last && run.outputs[last.step]
+  const why:string[] = last?.block==='rule_check' ? (output?.results ?? []).filter((r:any)=>!r.passed).map((r:any)=>r.message)
+    : last?.block==='approval' && output?.by ? [`Rejected by ${output.by.username}${output.comment ? ': '+output.comment : ''}`] : []
+  return <div className="step recover">
+    <p className="alert urgent">{p.title}</p>
+    {why.length>0 && <ul className="why">{why.map((w,i)=><li key={i}>{w}</li>)}</ul>}
+    {steps.length>0 && <form className="choice" onSubmit={e=>{e.preventDefault(); send({choice:'steps'})}}>
+      <b>Fix it yourself: what the procedure says</b>
+      <Procedure steps={steps} token={token}/>
+      <label className="tick"><input type="checkbox" required/>I have read these steps and done what applies here</label>
+      <button disabled={busy}>Done, check again</button></form>}
+    <form className="choice" onSubmit={e=>{e.preventDefault(); send({choice:'refer', comment:String(new FormData(e.currentTarget).get('comment') ?? '')})}}>
+      <b>{steps.length ? 'Or refer it to an officer' : 'Refer it to an officer'}</b>
+      <label>What should they know?<input name="comment" placeholder="Optional"/></label>
+      <button className={steps.length?'quiet':''} disabled={busy}>Refer to an officer</button></form>
+  </div>
 }
 
 function Input({field}:{field:Field}){

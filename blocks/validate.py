@@ -18,6 +18,49 @@ from rules.roles import load_role_settings
 NUMBER_WITH_UNIT = re.compile(r"\d+(\.\d+)?\s*(%|ppm|percent)", re.IGNORECASE)
 
 
+def _targets(step) -> list[str]:
+    nxt = list(step.next.values()) if isinstance(step.next, dict) else [step.next] if step.next else []
+    return nxt + ([step.wait.on_timeout] if step.wait and step.wait.on_timeout else [])
+
+
+def _reachable(steps: dict, start: str, without: str) -> set[str]:
+    """Steps a run can get to from `start` without going through the step `without`."""
+    seen, todo = set(), [start]
+    while todo:
+        at = todo.pop()
+        if at not in seen and at != without and at in steps:
+            seen.add(at)
+            todo += _targets(steps[at])
+    return seen
+
+
+def _recovery_checks(config: AgentConfig) -> list[str]:
+    """Recovery steps never replace a check: "done" must lead back to a step that comes before
+    the check that failed, and through that check again. Referring goes to an escalate step."""
+    errors = []
+    steps = {s.id: s for s in config.steps}
+    for step in config.steps:
+        if step.block != "recover":
+            continue
+        if not isinstance(step.next, dict) or set(step.next) != {"pass", "fail"}:
+            errors.append(f"step '{step.id}': recover needs next with 'pass' (steps done) and 'fail' (referred)")
+            continue
+        referred = steps.get(step.next["fail"])
+        if referred and referred.block != "escalate":
+            errors.append(f"step '{step.id}': 'fail' (referred) must go to an escalate step, not '{referred.id}'")
+        back = step.next["pass"]
+        for gate in config.steps:
+            if not isinstance(gate.next, dict) or gate.next.get("fail") != step.id or back == gate.id:
+                continue
+            before = _reachable(steps, config.steps[0].id, without=gate.id)
+            after = _reachable(steps, back, without=gate.id)
+            repeats = any(gate.id in _targets(steps[s]) for s in after)
+            if back not in before or gate.next.get("pass") in after or not repeats:
+                errors.append(f"step '{step.id}': 'pass' must lead back through '{gate.id}', the check that failed, "
+                              "not past it")
+    return errors
+
+
 def _strings(value) -> list[str]:
     if isinstance(value, str):
         return [value]
@@ -74,6 +117,7 @@ def validate_config(config: AgentConfig) -> list[str]:
 
     approval_steps = {s.id: s for s in config.steps if s.block == "approval"}
     errors += _validity_checks(config, approval_steps)
+    errors += _recovery_checks(config)
     uses_safety_block = False
     for step in config.steps:
         where = f"step '{step.id}'"

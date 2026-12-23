@@ -297,6 +297,18 @@ def get_run(run_id: str, user: User = Depends(current_user)) -> dict:
     return _view(run, user)
 
 
+@app.get("/runs/{run_id}/procedure", response_model=list[SearchResult])
+def run_procedure(run_id: str, user: User = Depends(current_user)) -> list[SearchResult]:
+    """What the approved documents say to do about the alert this run is waiting on.
+    Asked for after the alert has gone out, so a slow search never delays the alert."""
+    get_run(run_id, user)      # same access rule as the run itself
+    run = _get_run(run_id)
+    step = next((s for s in run.config.steps if s.id == run.current), None)
+    if step is None or step.block != "escalate" or not step.settings.get("procedure"):
+        return []
+    return runtime.blocks["recover"].lookup(step.settings["procedure"])
+
+
 def _waits_on(run, user: User) -> bool:
     """True if this paused run needs a decision from this user (not the person running it)."""
     if run.user_id == str(user.id) or run.current is None:
