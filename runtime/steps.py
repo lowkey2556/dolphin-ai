@@ -77,7 +77,8 @@ class StepRunner:
             return
 
         state = RunState(run_id=run.run_id, agent_id=run.config.id, user_id=run.user_id,
-                         user_roles=run.user_roles, step_id=step.id, outputs=run.outputs, event=event)
+                         user_roles=run.user_roles, step_id=step.id, outputs=run.outputs, event=event,
+                         prompt=run.prompt if run.prompt.get("step") == step.id else {})
         result: BlockOutcome = self.blocks[step.block].run(step.settings, state)
 
         if result.outcome == "waiting":
@@ -86,6 +87,7 @@ class StepRunner:
             run.prompt = {"kind": "input", "step": step.id, "block": step.block, **result.output}
             return
 
+        run.prompt = {}
         run.outputs[step.id] = result.output
         run.last_outcome = result.outcome
         entry = {"step": step.id, "block": step.block, "outcome": result.outcome,

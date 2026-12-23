@@ -60,7 +60,7 @@ def test_api_endpoints(monkeypatch):
     monkeypatch.delenv("DATABASE_URL", raising=False)   # stub smoke test: no database needed
     client = TestClient(app)
     assert client.get("/health").json()["api"] == "ok"
-    assert len(client.get("/blocks").json()) == 8
+    assert len(client.get("/blocks").json()) == 9
     assert client.get("/rule-sets").json()[0]["id"] == "ese_atmosphere_v1"
     assert client.post("/stub/run/stub_ese").status_code == 401        # login required
     login = {"Authorization": f"Bearer {create_token(User(id=1, username='t', roles=['crew']))}"}

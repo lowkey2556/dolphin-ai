@@ -20,14 +20,24 @@ roles: [crew, officer, chief_officer, chief_engineer, master, builder, admin]
 agents_need_approval: false
 
 approvals:
+  # Decided 2026-12-23: one officer sign-off is enough for an entry permit. The
+  # two policies after it (prepare, then the master authorises) stay for a
+  # company that wants both, and for agents already saved with them.
+  entry_permit_sign_off:
+    description: Issues the entry permit with one sign-off, by the responsible officer for that space or the master.
+    by_space_type:                     # MSC.581(110) para 5.1: the master, or a person the master nominates
+      deck: [chief_officer, master]
+      engine: [chief_engineer, master]
+    validity_rule_set: ese_permit_v1   # permit never valid for more than 8 hours (MSC.581(110) para 5.2)
+
   entry_permit_prepare:
-    description: Prepares the enclosed space entry permit (the responsible officer for that space).
+    description: Optional extra step. Prepares the enclosed space entry permit (the responsible officer for that space).
     by_space_type:
       deck: [chief_officer]
       engine: [chief_engineer]
 
   entry_permit_authorise:
-    description: Authorises the entry permit.
+    description: Optional extra step. The master authorises the entry permit.
     roles: [master]
     validity_rule_set: ese_permit_v1   # permit never valid for more than 8 hours (MSC.581(110) para 5.2)
 

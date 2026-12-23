@@ -4,7 +4,7 @@ import {ApiError, SessionEnded, openDocument, request, type Agent, type Citation
 import {useColumns} from './Columns'
 import {Editor} from './Editor'
 import {Icon, ShipArt, agentIcon, runCode} from './icons'
-import {Cite, Done, Step, download, label} from './Run'
+import {Cite, Done, Step, download, label, outcomeText} from './Run'
 
 export type Mode = {kind:'new'} | {kind:'history'} | {kind:'details'} | {kind:'run', runId:string}
 
@@ -16,7 +16,8 @@ const BLOCK_TEXT:Record<string,[string,string,string]> = {
   search_docs:['book','Explain from the manuals','Answers quoted from approved documents, with page numbers'],
   rule_check:['shield','Check against limits','Readings compared with the approved rule set: GO or NO-GO'],
   approval:['user','Get approval','The right officer approves with their PIN'],
-  escalate:['alert','Raise alerts','Tells the responsible officer at once when something fails'],
+  recover:['clipboard','Put it right','Steps from the procedures, or refer it to an officer'],
+  escalate:['alert','Raise alerts','Alerts the responsible officer and waits for them to acknowledge'],
   quiz:['quiz','Test knowledge','A short quiz with a pass mark'],
   template:['doc','Generate the record','A filled record, ready to download or print'],
 }
@@ -112,13 +113,14 @@ function NewExecution({agent,icon,start}:{agent:Agent,icon:string,start:()=>void
     <div className="card pad">
       <h2>Ready when you are</h2>
       <p className="muted">This agent walks you through {agent.steps.length} steps. Your answers are saved after every step, so you can stop and continue later.</p>
-      <ol className="preview-steps">{agent.steps.filter(s=>s.block!=='escalate').map((s,i)=><li key={s.id}>
+      <ol className="preview-steps">{agent.steps.filter(s=>s.block!=='escalate' && s.block!=='recover').map((s,i)=><li key={s.id}>
         <span className="num">{i+1}</span><b>{title(s.id)}</b><small>{BLOCK_TEXT[s.block]?.[1] ?? label(s.block)}</small></li>)}</ol>
       <div className="what-you-get"><b><Icon name="check"/> What you will get</b>
         <ul>{blocks.includes('rule_check') && <li>GO / NO-GO against approved limits</li>}
           {blocks.includes('search_docs') && <li>Explanations quoted from company procedures</li>}
           {approvals.length>0 && <li>{approvals.length} PIN-confirmed approval{approvals.length>1?'s':''}</li>}
-          {blocks.includes('escalate') && <li>Instant alert to the officer if something fails</li>}
+          {blocks.includes('recover') && <li>If something fails: steps from the procedures to put it right, or refer it to an officer</li>}
+          {blocks.includes('escalate') && !blocks.includes('recover') && <li>Instant alert to the officer if something fails</li>}
           {docs.map(d=><li key={d.id}>{title(String(d.settings.template_id))}</li>)}
           <li>Every step recorded in the audit log</li></ul></div>
       <div className="actions end"><button className="primary" disabled={agent.status!=='published'} onClick={start}>
@@ -200,7 +202,7 @@ function RunPanel({runId,agent,icon,user,ended,again,changed,handle}:{handle:Rea
         <li>Follow the company's procedure for this job; Dolphin quotes it where it helps.</li>
         {agent.rule_sets.length>0 && <li>Limits come only from the approved rule sets: {agent.rule_sets.join(', ')}. Nobody types a limit.</li>}
         {agent.steps.some(s=>s.block==='approval') && <li>Approvals go to the officer named in company policy and need their PIN.</li>}
-        <li>If something is not OK, say so. The agent alerts the right person.</li></ul></div>
+        <li>If something is not OK, say so. {agent.steps.some(s=>s.block==='recover') ? 'You can follow the procedure to put it right, or refer it to an officer.' : 'The agent alerts the right person.'}</li></ul></div>
       <div className="card pad"><h3><Icon name="doc"/> Documents to be Generated</h3>
         {agent.steps.filter(s=>s.block==='template').map(s=><div key={s.id} className="doc-row"><Icon name="doc"/>
           {title(String(s.settings.template_id))}</div>)}
@@ -239,9 +241,9 @@ function Summary({run,agent,icon,code,again,token,handle}:{handle:React.ReactNod
   const said = [
     `${entries.length} steps recorded${run.status==='stopped' ? ', then stopped: '+run.message : ''}.`,
     checks.length ? (checks.every(s=>run.outputs[s.id].go)
-      ? 'The final readings were within the approved limits.' : 'Some readings were outside the approved limits (NO-GO), so the agent stopped the job and alerted the officer.') : '',
+      ? 'The final readings were within the approved limits.' : 'Some readings were outside the approved limits (NO-GO), so the agent stopped the job'+(alerts.length ? ' and alerted the officer.' : '.')) : '',
     lists.length ? (lists.every(s=>!run.outputs[s.id].missing?.length) ? 'All checklist items were confirmed.'
-      : `${lists.reduce((n,s)=>n+(run.outputs[s.id].missing?.length ?? 0),0)} checklist item(s) were not OK and were escalated.`) : '',
+      : `${lists.reduce((n,s)=>n+(run.outputs[s.id].missing?.length ?? 0),0)} checklist item(s) were not OK${alerts.length ? ' and an officer was alerted' : ''}.`) : '',
     approvals.length ? 'Approved by '+approvals.map(s=>run.outputs[s.id].by.username).join(' and ')+'.' : '',
     quiz ? `Quiz score ${run.outputs[quiz.id].score_percent}% (pass mark ${run.outputs[quiz.id].pass_mark_percent}%).` : '',
     docs.length ? `${docs.length} document${docs.length>1?'s are':' is'} attached for your records.` : '',
@@ -294,7 +296,7 @@ function Summary({run,agent,icon,code,again,token,handle}:{handle:React.ReactNod
         <div className="card pad"><h3><Icon name="history"/> Execution Timeline</h3>
           <ol className="mini-timeline">{entries.map((h,i)=><li key={i} className={h.outcome}>
             <span className={'dot '+(h.outcome==='fail'?'bad':'ok')}><Icon name={h.outcome==='fail'?'cross':'check'} size={11}/></span>
-            <div><b>{title(h.step)}</b><small>{when(h.at)}{h.outcome!=='done' ? ' · '+h.outcome : ''}</small></div></li>)}
+            <div><b>{title(h.step)}</b><small>{when(h.at)}{h.outcome!=='done' ? ' · '+(h.block==='recover' ? outcomeText(h).toLowerCase() : h.outcome) : ''}</small></div></li>)}
             {failed.length===0 && run.status==='finished' && <li className="pass"><span className="dot ok"><Icon name="check" size={11}/></span><div><b>Execution completed</b></div></li>}
           </ol></div>
       </div>

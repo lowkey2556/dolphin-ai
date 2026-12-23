@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 # --- What the builder can choose from (Person A publishes, Person B reads) ---
 class BlockSpec(BaseModel):
     type: str               # "ask_inputs", "search_docs", "rule_check", "checklist",
-                            # "quiz", "approval", "escalate", "template"
+                            # "quiz", "approval", "escalate", "recover", "template"
     description: str        # plain words the builder model reads
     settings_schema: dict   # JSON Schema for this block's settings
     safety_critical: bool   # using it raises the agent's risk tier
@@ -133,6 +133,7 @@ class RunState(BaseModel):
     event: dict[str, Any] | None = None           # what the user or an event supplied for this step:
                                                   # input values, ticked items, quiz answers,
                                                   # an approval decision, a question
+    prompt: dict[str, Any] = Field(default_factory=dict)  # what this step showed while it waited
 
 
 class BlockOutcome(BaseModel):

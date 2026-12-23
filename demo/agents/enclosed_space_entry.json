@@ -108,6 +108,23 @@
    },
    "next": {
     "pass": "how_to_test",
+    "fail": "fix_preconditions"
+   }
+  },
+  {
+   "id": "fix_preconditions",
+   "block": "recover",
+   "settings": {
+    "title": "Something is not ready. Do not enter.",
+    "procedure": {
+     "query": "Preconditions for entry: ventilated, isolated, communications tested, rescue equipment at the entrance",
+     "tags": [
+      "enclosed_space"
+     ]
+    }
+   },
+   "next": {
+    "pass": "preconditions",
     "fail": "escalate_officer"
    }
   },
@@ -182,6 +199,23 @@
    },
    "next": {
     "pass": "permit_validity",
+    "fail": "fix_atmosphere"
+   }
+  },
+  {
+   "id": "fix_atmosphere",
+   "block": "recover",
+   "settings": {
+    "title": "NO-GO: do not enter. Make the space safe, then test again.",
+    "procedure": {
+     "query": "If the readings fail: ventilate further, wait, then retest",
+     "tags": [
+      "gas_testing"
+     ]
+    }
+   },
+   "next": {
+    "pass": "gas_readings",
     "fail": "escalate_officer"
    }
   },
@@ -194,7 +228,24 @@
    },
    "next": {
     "pass": "permit_approval",
-    "fail": "escalate_officer"
+    "fail": "fix_permit"
+   }
+  },
+  {
+   "id": "fix_permit",
+   "block": "recover",
+   "settings": {
+    "title": "The permit can't be issued yet. Do not enter.",
+    "procedure": {
+     "query": "Use of this permit and its validity period",
+     "tags": [
+      "permit"
+     ]
+    }
+   },
+   "next": {
+    "pass": "space_details",
+    "fail": "escalate_permit"
    }
   },
   {
@@ -204,7 +255,7 @@
     "to_roles": [
      "officer"
     ],
-    "message": "NO-GO: preconditions not met or gas test failed. Do not enter. Ventilate, then retest.",
+    "message": "NO-GO: preconditions not met or gas test failed. Do not enter. The crew asked for an officer.",
     "severity": "urgent",
     "include_steps": [
      "space_details",
@@ -217,15 +268,37 @@
     "timeout_min": 15,
     "on_timeout": "escalate_officer"
    },
-   "next": "gas_readings"
+   "next": "preconditions"
+  },
+  {
+   "id": "escalate_permit",
+   "block": "escalate",
+   "settings": {
+    "to_roles": [
+     "officer"
+    ],
+    "message": "Entry permit not issued. Do not enter. The crew asked for an officer.",
+    "severity": "urgent",
+    "include_steps": [
+     "space_details",
+     "permit_validity",
+     "permit_approval"
+    ]
+   },
+   "wait": {
+    "for_event": "escalation_ack",
+    "timeout_min": 15,
+    "on_timeout": "escalate_permit"
+   },
+   "next": "space_details"
   },
   {
    "id": "permit_approval",
    "block": "approval",
    "settings": {
-    "policy": "entry_permit_prepare",
+    "policy": "entry_permit_sign_off",
     "space_type_from": "space_details",
-    "subject": "Enclosed space entry permit (prepare)",
+    "subject": "Enclosed space entry permit",
     "show_steps": [
      "space_details",
      "preconditions",
@@ -238,29 +311,8 @@
     "for_event": "approval"
    },
    "next": {
-    "pass": "permit_authorise",
-    "fail": "escalate_officer"
-   }
-  },
-  {
-   "id": "permit_authorise",
-   "block": "approval",
-   "settings": {
-    "policy": "entry_permit_authorise",
-    "subject": "Enclosed space entry permit (authorise)",
-    "show_steps": [
-     "space_details",
-     "gas_readings",
-     "atmosphere_check",
-     "permit_approval"
-    ]
-   },
-   "wait": {
-    "for_event": "approval"
-   },
-   "next": {
     "pass": "permit_record",
-    "fail": "escalate_officer"
+    "fail": "fix_permit"
    }
   },
   {
@@ -274,8 +326,7 @@
      "gas_readings",
      "atmosphere_check",
      "permit_validity",
-     "permit_approval",
-     "permit_authorise"
+     "permit_approval"
     ]
    },
    "next": "work_status"
@@ -303,7 +354,7 @@
    "settings": {
     "rule_set": "ese_permit_v1",
     "readings_from": "space_details",
-    "permit_from": "permit_authorise"
+    "permit_from": "permit_approval"
    },
    "next": {
     "pass": "retest_due",
@@ -322,7 +373,13 @@
     "severity": "emergency",
     "include_steps": [
      "permit_in_date"
-    ]
+    ],
+    "procedure": {
+     "query": "Emergency response steps: raise the alarm, stop other entries, muster",
+     "tags": [
+      "emergency"
+     ]
+    }
    },
    "wait": {
     "for_event": "escalation_ack",
@@ -423,7 +480,13 @@
     "severity": "emergency",
     "include_steps": [
      "retest_check"
-    ]
+    ],
+    "procedure": {
+     "query": "Emergency response steps: raise the alarm, stop other entries, muster",
+     "tags": [
+      "emergency"
+     ]
+    }
    },
    "wait": {
     "for_event": "escalation_ack",

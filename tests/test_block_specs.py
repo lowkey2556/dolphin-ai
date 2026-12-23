@@ -4,13 +4,14 @@ import pytest
 from blocks.registry import get_block, list_blocks
 from contracts.models import BlockSpec
 
-EXPECTED = {"ask_inputs", "search_docs", "rule_check", "checklist", "quiz", "approval", "escalate", "template"}
+EXPECTED = {"ask_inputs", "search_docs", "rule_check", "checklist", "quiz", "approval", "escalate", "recover",
+            "template"}
 
 
-def test_all_eight_blocks_present():
+def test_all_nine_blocks_present():
     specs = list_blocks()
     assert {s.type for s in specs} == EXPECTED
-    assert len(specs) == 8
+    assert len(specs) == 9
     assert all(isinstance(s, BlockSpec) for s in specs)
 
 
@@ -49,7 +50,7 @@ def test_template_only_known_ids():
 
 def test_safety_critical_blocks():
     flagged = {s.type for s in list_blocks() if s.safety_critical}
-    assert flagged == {"rule_check", "approval", "escalate"}
+    assert flagged == {"rule_check", "approval", "escalate", "recover"}
 
 
 def test_unknown_block():

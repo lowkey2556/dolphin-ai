@@ -84,7 +84,7 @@ On day one, both people agree these Pydantic models and function signatures in a
 # --- What the builder can choose from (Person A publishes, Person B reads) ---
 class BlockSpec(BaseModel):
     type: str               # "ask_inputs", "search_docs", "rule_check", "checklist",
-                            # "quiz", "approval", "escalate", "template"
+                            # "quiz", "approval", "escalate", "recover", "template"
     description: str        # plain words the builder model reads
     settings_schema: dict   # JSON Schema for this block's settings
     safety_critical: bool   # using it raises the agent's risk tier
@@ -187,7 +187,7 @@ The dates assume one week for M0 and about three weeks for each later milestone,
 ### M0 Contracts
 
 - [ ] The contracts package is merged and both people build against it.
-- [ ] Block specs exist for all 8 blocks, each with a settings schema and a plain description.
+- [ ] Block specs exist for all 9 blocks, each with a settings schema and a plain description.
 - [ ] Five sample SMS docs exist, each marked SAMPLE: enclosed space entry procedure, entry permit form, gas testing procedure, rescue plan, and one engine room procedure.
 - [ ] Person A has checked the resolution number MSC.581(110) and the clauses used against the IMO PDF.
 - [ ] The enclosed space atmosphere rule set has a first draft. Oxygen, CO₂ and flammable gas values cite their MSC.581(110) clause; toxic gas values (H₂S, CO) cite a named occupational exposure limit source, with the MSC.581(110) clause that requires readings below a share of that limit.
@@ -235,7 +235,7 @@ Each request below runs 5 times; it passes only if all 5 runs pass.
 
 ### Open questions
 
-- [x] **Blocks M2:** Which roles approve a safety-critical agent, and which approve an entry permit (master, chief officer, responsible officer)? Decided 11 Dec 2026 (Person B): the permit is prepared by the responsible officer (chief officer for deck spaces, chief engineer for engine spaces) and authorised by the master; safety-critical agents are approved by the master. These are company settings in `rules/policy/roles.yaml`, not hard-coded.
+- [x] **Blocks M2:** Which roles approve a safety-critical agent, and which approve an entry permit (master, chief officer, responsible officer)? Decided 11 Dec 2026 (Person B): the permit is prepared by the responsible officer (chief officer for deck spaces, chief engineer for engine spaces) and authorised by the master; safety-critical agents are approved by the master. These are company settings in `rules/policy/roles.yaml`, not hard-coded. Changed 23 Dec 2026: an entry permit needs one sign-off, by the responsible officer for the space or the master, and after a failed check crew choose between the procedure's steps and an officer (block `recover`).
 - [x] Which exposure-limit source do we cite for H₂S and CO in the sample rule set? Decided 11 Dec 2026: UK HSE EH40/2005 (Fourth Edition 2020), 8-hour TWA. See docs/exposure-limit-options.md.
 - [ ] Does Qwen2.5 7B produce valid configs often enough, or do we need 14B? Decide from the M2 acceptance runs.
 - [ ] Which ship server specs do we target, and is a GPU available for Ollama?

@@ -12,6 +12,8 @@ def test_team_decision_defaults():
     assert approvers_for("entry_permit_prepare", "deck") == ["chief_officer"]
     assert approvers_for("entry_permit_prepare", "engine") == ["chief_engineer"]
     assert approvers_for("entry_permit_authorise") == ["master"]
+    assert approvers_for("entry_permit_sign_off", "deck") == ["chief_officer", "master"]    # one of them is enough
+    assert approvers_for("entry_permit_sign_off", "engine") == ["chief_engineer", "master"]
     assert approvers_for("agent_publish") == ["master"]
 
 
@@ -78,4 +80,4 @@ def test_permit_from_must_name_an_approval_step():
     step["settings"]["permit_from"] = "space_details"
     errors = validate_config(AgentConfig.model_validate(data))
     assert any("'space_details' is not an approval step" in e for e in errors)
-    assert any("permit_from 'permit_authorise' during the work" in e for e in errors)
+    assert any("permit_from 'permit_approval' during the work" in e for e in errors)

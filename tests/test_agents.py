@@ -175,7 +175,9 @@ def test_only_officers_report_a_timeout(client, monkeypatch):
     v = client.post(events, json={"values": {"O2": 20.9, "CO2": 0.1, "LFL": 0, "H2S": 3, "CO": 0,
                                              "detector_id": "GAS-001", "calibration_valid_until": "2099-01-01"}},
                     headers=crew).json()
-    assert v["status"] == "waiting_event"                     # H2S too high: escalated to an officer
+    assert v["current_step"] == "fix_atmosphere"              # H2S too high: crew ask for an officer
+    v = client.post(events, json={"choice": "refer"}, headers=crew).json()
+    assert v["status"] == "waiting_event"
     r = client.post(events, json={"timeout": True}, headers=crew)
     assert r.status_code == 403 and "officer" in r.text
     assert client.post(events, json={"timeout": True}, headers=off).status_code == 200
@@ -253,10 +255,12 @@ def test_crew_cannot_acknowledge_their_own_escalation(client, monkeypatch):
                 "rescue_ready", "comms"]}, headers=crew)
     v = client.post(ev, json={"values": {"O2": 20.9, "CO2": 0.1, "LFL": 0, "H2S": 3, "CO": 0,
                 "detector_id": "GAS-001", "calibration_valid_until": "2099-01-01"}}, headers=crew).json()
-    assert v["status"] == "waiting_event"                      # H2S too high: escalated to an officer
+    assert v["current_step"] == "fix_atmosphere"               # H2S too high: crew ask for an officer
+    v = client.post(ev, json={"choice": "refer"}, headers=crew).json()
+    assert v["status"] == "waiting_event"
     r = client.post(ev, json={"ack": True}, headers=crew)
     assert r.status_code == 403 and "can answer this wait" in r.text           # roles check from #28
-    assert client.post(ev, json={"ack": True, "pin": PIN}, headers=off).json()["current_step"] == "gas_readings"
+    assert client.post(ev, json={"ack": True, "pin": PIN}, headers=off).json()["current_step"] == "preconditions"
 
 
 def test_agent_change_and_audit_row_commit_together(client, monkeypatch):

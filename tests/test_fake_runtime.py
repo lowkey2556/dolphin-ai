@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from blocks.library import RuleCheck, SearchDocs, default_blocks
+from blocks.library import Recover, RuleCheck, SearchDocs, default_blocks
 from blocks.validate import validate_config
 from contracts.models import AgentConfig, Citation, SearchResult
 from fakeruntime.runner import MAX_PASSES_PER_STEP, FakeRuntime
@@ -27,6 +27,11 @@ def fake_search(query, tags, k):
                          citation=Citation(doc_id="SMS-ESE-03", section="3.2", page=1, quote="Stop ventilation"))]
 
 
+def fake_procedure(query, tags):
+    return [SearchResult(text="Ventilate further, wait, then retest.", score=0.9,
+                         citation=Citation(doc_id="SMS-ESE-03", section="6.1", page=2, quote="Ventilate further"))]
+
+
 @pytest.fixture
 def fixture_rules(tmp_path):
     """Rule set copy with TEST-ONLY OELs, so the GO path can be exercised."""
@@ -43,6 +48,7 @@ def runtime(rules_dir=None):
     audit = []
     blocks = default_blocks(search_docs=SearchDocs(search_fn=fake_search),
                             **({"rule_check": RuleCheck(rules_dir=rules_dir)} if rules_dir else {}))
+    blocks["recover"] = Recover(procedure_fn=fake_procedure)
     return FakeRuntime(blocks=blocks, audit=audit.append), audit
 
 
@@ -62,11 +68,16 @@ def test_full_entry_with_gas_retest_loop_escalation_and_approval(fixture_rules):
     assert run.current == "gas_readings"
 
     rt.send(run.run_id, {"values": {**GOOD, "O2": 19.5}})            # bad reading -> NO-GO
+    assert run.current == "fix_atmosphere" and run.status == "waiting_input"
+    assert run.history[-1]["outcome"] == "fail" and "NO-GO" in run.history[-1]["message"]
+    rt.send(run.run_id, {"choice": "refer", "comment": "fan is broken"})
+    assert run.outputs["fix_atmosphere"]["comment"] == "fan is broken"
     assert run.current == "escalate_officer" and run.status == "waiting_event"
-    assert run.history[-2]["outcome"] == "fail" and "NO-GO" in run.history[-2]["message"]
     rt.send(run.run_id, {"timeout": True, "by": None})               # officer slow: re-escalate
     assert run.current == "escalate_officer" and run.status == "waiting_event"
-    rt.send(run.run_id, {"ack": True, "by": OFFICER})                # acknowledged -> retest
+    rt.send(run.run_id, {"ack": True, "by": OFFICER})                # acknowledged -> every check again
+    assert run.current == "preconditions"
+    rt.send(run.run_id, {"ticked": ALL_PRECONDITIONS})
     assert run.current == "gas_readings"
 
     rt.send(run.run_id, {"values": GOOD})                            # GO
@@ -74,12 +85,8 @@ def test_full_entry_with_gas_retest_loop_escalation_and_approval(fixture_rules):
     rt.send(run.run_id, {"decision": "approve", "by": {"user_id": "1", "username": "me", "roles": ["chief_officer"]}})
     assert run.current == "permit_approval"                          # can't approve own request
     rt.send(run.run_id, {"decision": "approve", "by": CHIEF_ENGINEER})
-    assert run.current == "permit_approval"                          # deck space: chief officer prepares
+    assert run.current == "permit_approval"                          # deck space: chief officer or master
     rt.send(run.run_id, {"decision": "approve", "by": CHIEF_OFFICER})
-    assert run.current == "permit_authorise"
-    rt.send(run.run_id, {"decision": "approve", "by": CHIEF_OFFICER})
-    assert run.current == "permit_authorise"                         # only the master authorises
-    rt.send(run.run_id, {"decision": "approve", "by": OFFICER})
     assert "Enclosed space entry permit record" in run.outputs["permit_record"]["document"]
     assert run.current == "work_status"
 
@@ -110,18 +117,51 @@ def test_real_rule_set_uses_eh40_limits():
                                     "space_type": "engine", "permit_valid_hours": 4}})
     rt.send(run.run_id, {"ticked": ALL_PRECONDITIONS})
     rt.send(run.run_id, {"values": {**GOOD, "CO": 10}})          # CO entry limit is below 10 ppm
-    assert run.current == "escalate_officer"
+    assert run.current == "fix_atmosphere"
     assert "must be below 10 ppm" in run.outputs["atmosphere_check"]["results"][4]["message"]
 
 
-def test_failed_precondition_escalates():
+def test_failed_precondition_offers_steps_or_an_officer():
     rt, _ = runtime()
     run = rt.start(CONFIG, user_id="1", user_roles=["crew"])
     rt.send(run.run_id, {"values": {"space_name": "x", "reason": "y", "entrants": "a", "attendant": "b",
                                     "space_type": "engine", "permit_valid_hours": 4}})
     rt.send(run.run_id, {"ticked": ["risk_assessed"]})
+    assert run.current == "fix_preconditions"
+    rt.send(run.run_id, {"choice": "steps"})
+    assert run.current == "preconditions"                        # the checklist is done again
+    rt.send(run.run_id, {"ticked": ["risk_assessed"]})
+    rt.send(run.run_id, {"choice": "refer"})
     assert run.current == "escalate_officer"
 
+
+def test_recovery_steps_never_turn_a_no_go_into_a_permit(fixture_rules):
+    rt, _ = runtime(fixture_rules)
+    run = rt.start(CONFIG, user_id="1", user_roles=["crew"])
+    _to_entry(rt, run, 4, {**GOOD, "O2": 19.5})
+    assert run.current == "fix_atmosphere" and run.prompt["steps"][0]["citation"]["section"] == "6.1"
+    rt.send(run.run_id, {"decision": "approve", "ticked": ["x"]})    # anything but a choice changes nothing
+    assert run.current == "fix_atmosphere"
+    rt.send(run.run_id, {"choice": "steps"})
+    assert run.current == "gas_readings" and run.outputs["atmosphere_check"]["go"] is False
+    rt.send(run.run_id, {"values": {**GOOD, "O2": 19.5}})
+    assert run.current == "fix_atmosphere"                           # still NO-GO after a bad retest
+    rt.send(run.run_id, {"choice": "steps"})
+    rt.send(run.run_id, {"values": GOOD})
+    assert run.current == "permit_approval"
+    assert "escalate_officer" not in run.outputs                     # nobody had to be called
+
+
+def test_rejected_permit_can_be_corrected_or_referred(fixture_rules):
+    rt, _ = runtime(fixture_rules)
+    run = rt.start(CONFIG, user_id="1", user_roles=["crew"])
+    _to_entry(rt, run, 4)
+    rt.send(run.run_id, {"decision": "reject", "by": CHIEF_OFFICER})
+    assert run.current == "fix_permit"
+    rt.send(run.run_id, {"choice": "refer"})
+    assert run.current == "escalate_permit"
+    rt.send(run.run_id, {"ack": True, "by": CHIEF_OFFICER})
+    assert run.current == "space_details"
 
 def test_loop_cap_stops_endless_reescalation():
     rt, _ = runtime()
@@ -129,6 +169,7 @@ def test_loop_cap_stops_endless_reescalation():
     rt.send(run.run_id, {"values": {"space_name": "x", "reason": "y", "entrants": "a", "attendant": "b",
                                     "space_type": "engine", "permit_valid_hours": 4}})
     rt.send(run.run_id, {"ticked": []})
+    rt.send(run.run_id, {"choice": "refer"})
     for _ in range(MAX_PASSES_PER_STEP):
         rt.send(run.run_id, {"timeout": True})
     assert run.status == "stopped" and "Loop cap" in run.message
@@ -144,18 +185,18 @@ def test_sending_to_finished_run_is_refused(fixture_rules):
         rt.send(run.run_id, {"ack": True})
 
 
-def _to_entry(rt, run, hours):
+def _to_entry(rt, run, hours, readings=GOOD):
     rt.send(run.run_id, {"values": {"space_name": "x", "reason": "y", "entrants": "a", "attendant": "b",
                                     "space_type": "deck", "permit_valid_hours": hours}})
     rt.send(run.run_id, {"ticked": ALL_PRECONDITIONS})
-    rt.send(run.run_id, {"values": GOOD})
+    rt.send(run.run_id, {"values": readings})
 
 
 def test_permit_longer_than_8_hours_is_never_sent_for_approval(fixture_rules):
     rt, _ = runtime(fixture_rules)
     run = rt.start(CONFIG, user_id="1", user_roles=["officer"])
     _to_entry(rt, run, 12)
-    assert run.current == "escalate_officer"
+    assert run.current == "fix_permit"
     assert "must be at most 8 hours" in run.outputs["permit_validity"]["results"][1]["message"]
     assert "permit_approval" not in run.outputs
 
@@ -164,11 +205,10 @@ def test_expired_permit_orders_everyone_out(fixture_rules):
     rt, _ = runtime(fixture_rules)
     run = rt.start(CONFIG, user_id="1", user_roles=["officer"])
     _to_entry(rt, run, 2)
-    rt.send(run.run_id, {"decision": "approve", "by": CHIEF_OFFICER})
-    rt.send(run.run_id, {"decision": "approve", "by": OFFICER})
+    rt.send(run.run_id, {"decision": "approve", "by": OFFICER})     # the master alone is enough
     assert run.current == "work_status"
-    # the master authorised it 3 hours ago; a 2-hour permit has expired
-    run.outputs["permit_authorise"]["at"] = (datetime.now(timezone.utc) - timedelta(hours=3)).isoformat()
+    # the master approved it 3 hours ago; a 2-hour permit has expired
+    run.outputs["permit_approval"]["at"] = (datetime.now(timezone.utc) - timedelta(hours=3)).isoformat()
     rt.send(run.run_id, {"ticked": []})
     assert run.current == "permit_expired" and run.outputs["permit_in_date"]["go"] is False
     rt.send(run.run_id, {"ack": True, "by": OFFICER})
