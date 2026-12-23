@@ -4,11 +4,27 @@ import {DEMO_LOGINS, SessionEnded, example, request, type RecordView, type RunIt
 import {Builder} from './Builder'
 import {Editor} from './Editor'
 import {Icon, Logo, agentIcon, runCode} from './icons'
+import {Avatar, Profile} from './Profile'
 import {label, sentence} from './Run'
 import {Workspace, pillFor, type Mode} from './Workspace'
 import './style.css'
 
 const logo = <Logo/>
+
+/** Light or dark, remembered on this computer. Set before the first paint so the page does not flash. */
+const savedTheme = () => { try { return localStorage.getItem('dolphin-theme') } catch { return null } }
+document.documentElement.dataset.theme = savedTheme()==='dark' ? 'dark' : 'light'
+
+function ThemeToggle(){
+  const [theme,set] = useState(document.documentElement.dataset.theme)
+  const next = theme==='dark' ? 'light' : 'dark'
+  return <button type="button" className="ghost theme-toggle" title={'Switch to '+next+' mode'} aria-label={'Switch to '+next+' mode'} onClick={()=>{
+    document.documentElement.dataset.theme = next
+    try { localStorage.setItem('dolphin-theme',next) } catch { /* storage blocked: the choice lasts until reload */ }
+    set(next)
+  }}><Icon name={theme==='dark'?'sun':'moon'} size={17}/></button>
+}
+
 const SUPERVISORS = ['officer','master','admin']
 
 function App(){
@@ -22,7 +38,7 @@ function App(){
     } catch(err){ fail((err as Error).message) }
   }
   if(user) return <Shell user={user} logout={(reason='')=>{fail(reason);login(undefined)}}/>
-  return <main className="sea"><form className="login" onSubmit={e=>{
+  return <main className="sea"><ThemeToggle/><form className="login" onSubmit={e=>{
     e.preventDefault()
     const f = new FormData(e.currentTarget)
     void signIn({username:String(f.get('username')),password:String(f.get('password'))})
@@ -34,7 +50,7 @@ function App(){
     {error && <p role="alert">{error}</p>}
     <button className="primary wide">Sign in <Icon name="arrow" size={16}/></button>
     {DEMO_LOGINS.length>0 && <div className="demo-logins"><small>Demo accounts (test only)</small>
-      {DEMO_LOGINS.map(d=><button type="button" key={d.username} onClick={()=>void signIn(d)}>{d.who}</button>)}</div>}
+      {DEMO_LOGINS.map(d=><button type="button" key={d.username} onClick={()=>void signIn(d)}><Avatar name={d.username} role={d.username.replace(/^dev_/,'')} size="small"/>{d.who}</button>)}</div>}
   </form></main>
 }
 
@@ -61,13 +77,13 @@ function Shell({user,logout}:{user:Session,logout:(reason?:string)=>void}){
       <button className="brand" onClick={()=>go({page:'home'})}>{logo}<span>Dolphin <i>|</i> <em>AI</em></span></button>
       <span className="crumb">{view.page==='agent' ? <AgentTitle id={view.agentId} token={token}/> : heading}</span>
       <nav>
-        <button className="ghost" onClick={()=>go({page:'build'})}><Icon name="plus" size={16}/> New Agent</button>
-        <button className={'ghost'+(view.page==='inbox'?' on':'')} onClick={()=>go({page:'inbox'})}><Icon name="bell" size={16}/> Needs me
+        <button className="ghost nav-new" onClick={()=>go({page:'build'})}><Icon name="plus" size={16}/> New Agent</button>
+        <button className={'ghost nav-inbox'+(view.page==='inbox'?' on':'')} onClick={()=>go({page:'inbox'})}><Icon name="bell" size={16}/> Needs me
           {waiting>0 && <span className="badge">{waiting}</span>}</button>
-        {supervisor && <button className={'ghost'+(view.page==='audit'?' on':'')} onClick={()=>go({page:'audit'})}><Icon name="shield" size={16}/> Audit</button>}
-        <span className="avatar" title={user.roles.map(label).join(', ')}>{user.username.replace(/^dev_/,'').charAt(0).toUpperCase()}</span>
-        <span className="who"><b>{user.username}</b><small>{user.roles.map(label).join(', ')}</small></span>
-        <button className="ghost" onClick={()=>logout()}><Icon name="logout" size={16}/> Logout</button>
+        {supervisor && <button className={'ghost nav-audit'+(view.page==='audit'?' on':'')} onClick={()=>go({page:'audit'})}><Icon name="shield" size={16}/> Audit</button>}
+        <ThemeToggle/>
+        <Profile user={user} ended={ended}/>
+        <button className="ghost nav-logout" onClick={()=>logout()}><Icon name="logout" size={16}/> Logout</button>
       </nav>
     </header>
     {view.page==='home' && <Home user={user} open={openAgent} build={()=>go({page:'build'})} draft={r=>go({page:'draft',record:r})} ended={ended}/>}

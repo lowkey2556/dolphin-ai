@@ -24,7 +24,7 @@ export function Cite({c,token}:{c:Citation,token:string}){
 }
 
 export function Done({entry,output,token}:{entry:HistoryEntry,output:any,token:string}){
-  const go = output?.go
+  const go = entry.block==='rule_check' ? entry.outcome==='pass' : undefined   // this entry's own result, not a later retest's
   return <li className={'done '+entry.outcome}>
     <b>{sentence(entry.step)}</b> <span className="outcome">{OUTCOME[entry.outcome] ?? entry.outcome}</span>
     {entry.message && <p className={go===true?'go':go===false?'nogo':''}>{entry.message}</p>}

@@ -1,6 +1,7 @@
 import {useEffect, useState} from 'react'
 import {ApiError, SessionEnded, openDocument, request, type Agent, type Citation, type DocInfo, type RecordView, type RunItem, type RunLists,
   type RunView, type Session} from './api'
+import {useColumns} from './Columns'
 import {Editor} from './Editor'
 import {Icon, ShipArt, agentIcon, runCode} from './icons'
 import {Cite, Done, Step, download, label} from './Run'
@@ -27,6 +28,7 @@ export function Workspace({agentId,user,mode,go,home,ended}:{agentId:string,user
   const [record,setRecord] = useState<RecordView>()
   const [runs,setRuns] = useState<RunItem[]>([])
   const [error,fail] = useState('')
+  const cols = useColumns()
   const guard = (err:unknown) => { if(err instanceof SessionEnded) ended(err.message); else fail((err as Error).message) }
   async function loadRuns(){
     try { const r = await request<RunLists>('/runs',token); setRuns([...r.mine,...r.for_me].filter(x=>x.agent_id===agentId)) }
@@ -43,15 +45,18 @@ export function Workspace({agentId,user,mode,go,home,ended}:{agentId:string,user
   if(!record) return <div className="page">{error ? <p role="alert">{error}</p> : <p>Loading…</p>}</div>
   const agent = record.config
   const icon = agentIcon(agent.name+' '+agent.purpose)
-  return <div className="workspace">
-    <aside className="side">
-      <button className="back" onClick={home}><Icon name="back" size={16}/> Back to agents</button>
-      <div className={"agent-card hue-"+icon}><span className={"agent-icon hue-"+icon}><Icon name={icon} size={26}/></span>
+  return <div className="workspace" style={cols.style}>
+    <aside className={'side'+(cols.collapsed?' collapsed':'')}>
+      {cols.leftHandle}
+      <div className="side-top"><button className="back" title="Back to agents" onClick={home}><Icon name="back" size={16}/> <span>Back to agents</span></button>
+        <button className="fold" aria-expanded={!cols.collapsed} aria-label={cols.collapsed?'Open the side column':'Collapse the side column'}
+          title={cols.collapsed?'Open':'Collapse'} onClick={cols.toggle}><Icon name={cols.collapsed?'open':'fold'} size={18}/></button></div>
+      <div className={"agent-card hue-"+icon} title={agent.name}><span className={"agent-icon hue-"+icon}><Icon name={icon} size={26}/></span>
         <b>{agent.name}</b><p>{agent.purpose}</p></div>
       <nav className="side-nav">
-        <button className={mode.kind==='new'||mode.kind==='run'?'on':''} onClick={()=>go({kind:'new'})}><Icon name="plus"/>New Execution</button>
-        <button className={mode.kind==='history'?'on':''} onClick={()=>go({kind:'history'})}><Icon name="history"/>Execution History ({runs.length})</button>
-        <button className={mode.kind==='details'?'on':''} onClick={()=>go({kind:'details'})}><Icon name="gear"/>Agent Details</button>
+        <button className={mode.kind==='new'||mode.kind==='run'?'on':''} title="New Execution" onClick={()=>go({kind:'new'})}><Icon name="plus"/><span>New Execution</span></button>
+        <button className={mode.kind==='history'?'on':''} title="Execution History" onClick={()=>go({kind:'history'})}><Icon name="history"/><span>Execution History ({runs.length})</span></button>
+        <button className={mode.kind==='details'?'on':''} title="Agent Details" onClick={()=>go({kind:'details'})}><Icon name="gear"/><span>Agent Details</span></button>
       </nav>
       {runs.length>0 && <div className="recent"><h4>Recent Executions</h4>
         {runs.slice(0,4).map(r=><button key={r.run_id} className={'recent-row'+(mode.kind==='run'&&mode.runId===r.run_id?' on':'')}
@@ -64,20 +69,25 @@ export function Workspace({agentId,user,mode,go,home,ended}:{agentId:string,user
       {error && <p role="alert">{error}</p>}
       {mode.kind==='new' && <NewExecution agent={agent} icon={icon} start={start}/>}
       {mode.kind==='run' && <RunPanel key={mode.runId} runId={mode.runId} agent={agent} icon={icon} user={user}
-        ended={ended} again={start} changed={loadRuns}/>}
+        ended={ended} again={start} changed={loadRuns} handle={cols.rightHandle}/>}
       {mode.kind==='history' && <History agent={agent} runs={runs} open={id=>go({kind:'run',runId:id})} start={start}/>}
       {mode.kind==='details' && <div className="card pad"><Editor record={record} user={user} back={()=>go({kind:'new'})}
         start={()=>void start()} ended={ended}
         reload={async()=>setRecord(await request<RecordView>('/agents/'+encodeURIComponent(agentId),token))}/></div>}
     </div>
 
-    {mode.kind!=='run' && <aside className="right">
+    {mode.kind!=='run' && <aside className="right">{cols.rightHandle}
       <AskDolphin agent={agent} token={token} ended={ended}/>
       <Capabilities agent={agent}/>
       <References agent={agent} token={token} ended={ended}/>
     </aside>}
   </div>
 }
+
+/** A repeated step (a gas retest) overwrites its output, so only its latest entry may show the readings.
+    Earlier entries keep their own recorded message, which names what failed. */
+const outputOf = (run:RunView, h:RunView['history'][number]) =>
+  run.history.filter(x=>x.step===h.step).pop()===h ? run.outputs[h.step] : undefined
 
 function StatusDot({status}:{status:string}){
   const kind = status==='finished' ? 'ok' : status==='stopped' ? 'bad' : 'wait'
@@ -132,7 +142,7 @@ function path(agent:Agent, run:RunView){
   return ids
 }
 
-function RunPanel({runId,agent,icon,user,ended,again,changed}:{runId:string,agent:Agent,icon:string,user:Session,
+function RunPanel({runId,agent,icon,user,ended,again,changed,handle}:{handle:React.ReactNode,runId:string,agent:Agent,icon:string,user:Session,
   ended:(r:string)=>void,again:()=>void,changed:()=>void}){
   const token = user.access_token
   const [run,show] = useState<RunView>()
@@ -161,7 +171,7 @@ function RunPanel({runId,agent,icon,user,ended,again,changed}:{runId:string,agen
   if(!run) return error ? <p role="alert">{error}</p> : <p>Loading…</p>
   const code = runCode(agent.name,run.run_id)
   if(run.status==='finished' || run.status==='stopped') return <>
-    <Summary run={run} agent={agent} icon={icon} code={code} again={again} token={token}/>
+    <Summary run={run} agent={agent} icon={icon} code={code} again={again} token={token} handle={handle}/>
   </>
   const steps = path(agent,run)
   const at = Math.max(0, steps.indexOf(run.current_step ?? ''))
@@ -179,10 +189,10 @@ function RunPanel({runId,agent,icon,user,ended,again,changed}:{runId:string,agen
       </div>
       {run.history.length>0 && <details className="card pad earlier" open>
         <summary>Completed steps · {run.history.length}</summary>
-        <ol className="timeline">{[...run.history].reverse().map((h,i)=><Done key={i} entry={h} output={run.outputs[h.step]} token={token}/>)}</ol>
+        <ol className="timeline">{[...run.history].reverse().map((h,i)=><Done key={i} entry={h} output={outputOf(run,h)} token={token}/>)}</ol>
       </details>}
     </div>
-    <aside className="right">
+    <aside className="right">{handle}
       <div className="card pad"><h3>Execution Progress <small className="muted">Step {at+1} of {steps.length}</small></h3>
         <div className="progress"><span style={{width:Math.round(100*at/steps.length)+'%'}}/></div></div>
       <AskDolphin agent={agent} token={token} ended={ended}/>
@@ -210,7 +220,7 @@ function readings(output:any):Reading[]{
   })
 }
 
-function Summary({run,agent,icon,code,again,token}:{run:RunView,agent:Agent,icon:string,code:string,again:()=>void,token:string}){
+function Summary({run,agent,icon,code,again,token,handle}:{handle:React.ReactNode,run:RunView,agent:Agent,icon:string,code:string,again:()=>void,token:string}){
   const [tab,setTab] = useState<'summary'|'docs'|'inputs'|'history'>('summary')
   const entries = run.history
   const docs = Object.entries(run.outputs).filter(([,o])=>o && typeof o.document==='string')
@@ -276,7 +286,7 @@ function Summary({run,agent,icon,code,again,token}:{run:RunView,agent:Agent,icon
         <div className="card pad ai-summary"><span className="agent-icon hue-chat"><Icon name="chat" size={22}/></span>
           <div><b>Dolphin AI — Summary</b><p>{said}</p><small className="muted">Written from the recorded steps by plain rules; no AI model decides any result.</small></div></div>
       </div>
-      <div>
+      <div className="right-col">{handle}
         <div className="card pad"><h3><Icon name="doc"/> Documents ({docs.length})</h3>
           {docs.map(([step,o])=><div key={step} className="doc-row"><Icon name="doc"/><span>{title(String(o.template_id))}<small>{code}_{step}.md</small></span>
             <button className="icon-btn" title="Download" onClick={()=>download(o.document,`${code}_${step}.md`)}><Icon name="download" size={16}/></button></div>)}
@@ -297,7 +307,7 @@ function Summary({run,agent,icon,code,again,token}:{run:RunView,agent:Agent,icon
     {tab==='inputs' && <>{inputs.map(s=><div key={s.id} className="card pad"><h3>{title(s.id)}</h3><table className="kv"><tbody>
       {Object.entries(run.outputs[s.id].values as Record<string,unknown>).map(([k,v])=><tr key={k}><th>{fieldLabel(agent,s.id,k)}</th><td>{String(v)}</td></tr>)}
       </tbody></table></div>)}{!inputs.length && <p className="muted">This agent asked for no details.</p>}</>}
-    {tab==='history' && <div className="card pad"><ol className="timeline">{entries.map((h,i)=><Done key={i} entry={h} output={run.outputs[h.step]} token={token}/>)}</ol></div>}
+    {tab==='history' && <div className="card pad"><ol className="timeline">{entries.map((h,i)=><Done key={i} entry={h} output={outputOf(run,h)} token={token}/>)}</ol></div>}
   </>
 }
 

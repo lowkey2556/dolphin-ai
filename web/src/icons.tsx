@@ -1,7 +1,7 @@
 // Symbols come from Lucide (lucide.dev, ISC licence). They are bundled into the app, so no network is needed.
 import {AlertTriangle, ArrowRight, Bell, BookOpen, Check, ChevronLeft, ClipboardCheck, Cog, Copy, Download, FileText, Flame,
-  History, Info, MessageSquareMore, LifeBuoy, LogOut, MessageCircleQuestion, MessageSquare, Play, Plus, Printer, Search, Send, ShieldCheck,
-  SlidersHorizontal, User, Utensils, Warehouse, X, type LucideIcon} from 'lucide-react'
+  History, Info, MessageSquareMore, LifeBuoy, LogOut, MessageCircleQuestion, Moon, PanelLeftClose, PanelLeftOpen, MessageSquare, Play, Plus, Printer, Search, Send, ShieldCheck,
+  SlidersHorizontal, User, Utensils, Sun, Warehouse, X, type LucideIcon} from 'lucide-react'
 import {mdiDolphin} from '@mdi/js'
 
 const icons:Record<string,LucideIcon> = {
@@ -9,7 +9,7 @@ const icons:Record<string,LucideIcon> = {
   clipboard:ClipboardCheck, plus:Plus, history:History, gear:SlidersHorizontal, back:ChevronLeft, arrow:ArrowRight,
   search:Search, send:Send, bell:Bell, check:Check, cross:X, alert:AlertTriangle, doc:FileText, download:Download,
   print:Printer, logout:LogOut, info:Info, shield:ShieldCheck, chat:MessageSquare, book:BookOpen, user:User,
-  play:Play, copy:Copy,
+  play:Play, copy:Copy, sun:Sun, moon:Moon, fold:PanelLeftClose, open:PanelLeftOpen,
 }
 
 export function Icon({name,size=20,className}:{name:string,size?:number,className?:string}){
@@ -58,12 +58,12 @@ export function ShipArt(){
 export function Logo({size=38}:{size?:number}){
   return <span className="logo" aria-hidden="true">
     <span className="logo-dolphin">
-      <svg width={size} height={size} viewBox="0 0 24 24"><path fill="#0f2a43" d={mdiDolphin}/></svg>
+      <svg width={size} height={size} viewBox="0 0 24 24"><path fill="currentColor" d={mdiDolphin}/></svg>
       <MessageSquareMore className="logo-bubble" size={Math.round(size*.45)} strokeWidth={2.2}/>
     </span>
     <svg className="logo-bow" width={size*.8} height={size} viewBox="0 0 20 26">
-      <rect x="6.5" y="1" width="7" height="3" rx=".6" fill="#0f2a43"/>
-      <path d="M2 5h16l-1 5H3z" fill="#0f2a43"/>
+      <rect x="6.5" y="1" width="7" height="3" rx=".6" fill="currentColor"/>
+      <path d="M2 5h16l-1 5H3z" fill="currentColor"/>
       <path d="M2 11h7.4v13.5L4 18.5z" fill="#1f6fd1"/>
       <path d="M10.6 11H18l-2 7.5-5.4 6z" fill="#1559ad"/>
     </svg>
