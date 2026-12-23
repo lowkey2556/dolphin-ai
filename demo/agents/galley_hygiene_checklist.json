@@ -1,0 +1,208 @@
+{
+ "schema_version": "1.0",
+ "id": "galley_hygiene_checklist",
+ "name": "Galley hygiene checklist before each meal service",
+ "purpose": "Hygiene checks in the galley before each meal service: temperatures, surfaces and storage",
+ "roles_allowed": [
+  "crew",
+  "chief_engineer",
+  "officer"
+ ],
+ "knowledge_tags": [],
+ "rule_sets": [],
+ "risk_tier": "safety_critical",
+ "status": "draft",
+ "steps": [
+  {
+   "id": "details",
+   "block": "ask_inputs",
+   "settings": {
+    "fields": [
+     {
+      "name": "date",
+      "label": "Date",
+      "type": "date"
+     },
+     {
+      "name": "crew_lead",
+      "label": "Crew Lead",
+      "type": "text"
+     },
+     {
+      "name": "ship_name",
+      "label": "Ship Name",
+      "type": "text"
+     },
+     {
+      "name": "location",
+      "label": "Location",
+      "type": "text"
+     },
+     {
+      "name": "time_of_check",
+      "label": "Time of Check",
+      "type": "text"
+     }
+    ]
+   },
+   "next": "temperature_checks",
+   "wait": null
+  },
+  {
+   "id": "temperature_checks",
+   "block": "checklist",
+   "settings": {
+    "title": "Temperature Checks (general practice, no company procedure)",
+    "items": [
+     {
+      "id": "oven_temperature_within",
+      "text": "Oven temperature within limit"
+     }
+    ]
+   },
+   "next": {
+    "fail": "tell_officer_temperature",
+    "pass": "surface_cleanliness"
+   },
+   "wait": null
+  },
+  {
+   "id": "tell_officer_temperature",
+   "block": "escalate",
+   "settings": {
+    "to_roles": [
+     "officer"
+    ],
+    "message": "Temperature Checks: something is not right or could not be checked. An officer is needed.",
+    "severity": "urgent",
+    "include_steps": [
+     "temperature_checks"
+    ]
+   },
+   "next": "surface_cleanliness",
+   "wait": {
+    "for_event": "escalation_ack",
+    "timeout_min": 15,
+    "on_timeout": "tell_officer_temperature"
+   }
+  },
+  {
+   "id": "surface_cleanliness",
+   "block": "checklist",
+   "settings": {
+    "title": "Surface Cleanliness (general practice, no company procedure)",
+    "items": [
+     {
+      "id": "countertops_free_of_food",
+      "text": "Countertops free of food debris"
+     },
+     {
+      "id": "sinks_clean_and_dry",
+      "text": "Sinks clean and dry"
+     },
+     {
+      "id": "floor_swept_no_standing",
+      "text": "Floor swept, no standing water"
+     },
+     {
+      "id": "work_surfaces_disinfected",
+      "text": "Work surfaces disinfected"
+     }
+    ]
+   },
+   "next": {
+    "fail": "tell_officer_surface",
+    "pass": "storage_inspections"
+   },
+   "wait": null
+  },
+  {
+   "id": "tell_officer_surface",
+   "block": "escalate",
+   "settings": {
+    "to_roles": [
+     "officer"
+    ],
+    "message": "Surface Cleanliness: something is not right or could not be checked. An officer is needed.",
+    "severity": "urgent",
+    "include_steps": [
+     "surface_cleanliness"
+    ]
+   },
+   "next": "storage_inspections",
+   "wait": {
+    "for_event": "escalation_ack",
+    "timeout_min": 15,
+    "on_timeout": "tell_officer_surface"
+   }
+  },
+  {
+   "id": "storage_inspections",
+   "block": "checklist",
+   "settings": {
+    "title": "Storage Inspections (general practice, no company procedure)",
+    "items": [
+     {
+      "id": "fridge_doors_sealed_properly",
+      "text": "Fridge doors sealed properly"
+     },
+     {
+      "id": "freezer_contents_labeled",
+      "text": "Freezer contents labeled correctly"
+     },
+     {
+      "id": "dry_storage_area_organized",
+      "text": "Dry storage area organized"
+     },
+     {
+      "id": "pantry_items_rotated_no",
+      "text": "Pantry items rotated, no expired products"
+     }
+    ]
+   },
+   "next": {
+    "fail": "tell_officer_storage",
+    "pass": "record"
+   },
+   "wait": null
+  },
+  {
+   "id": "tell_officer_storage",
+   "block": "escalate",
+   "settings": {
+    "to_roles": [
+     "officer"
+    ],
+    "message": "Storage Inspections: something is not right or could not be checked. An officer is needed.",
+    "severity": "urgent",
+    "include_steps": [
+     "storage_inspections"
+    ]
+   },
+   "next": "record",
+   "wait": {
+    "for_event": "escalation_ack",
+    "timeout_min": 15,
+    "on_timeout": "tell_officer_storage"
+   }
+  },
+  {
+   "id": "record",
+   "block": "template",
+   "settings": {
+    "template_id": "inspection_record",
+    "fields_from": [
+     "details",
+     "temperature_checks",
+     "tell_officer_temperature",
+     "surface_cleanliness",
+     "tell_officer_surface",
+     "storage_inspections",
+     "tell_officer_storage"
+    ]
+   },
+   "next": null,
+   "wait": null
+  }
+ ]
+}

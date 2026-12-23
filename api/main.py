@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from api.deps import current_user, require_roles
 from blocks.registry import list_blocks
 from builder.build import _allow_drafts, build_agent, stated_limits
+from builder.generate import Job, generate_steps
 from blocks.validate import validate_config
 from contracts.models import AgentConfig, AuditEvent, BlockSpec, BuildResult, RuleSetSpec, SearchResult
 from runtime.runner import GraphRuntime
@@ -517,6 +518,23 @@ def edit_agent(agent_id: str, config: AgentConfig, version: int,
         if config.status == "published":
             _audit_agent(conn, "publish", user, config, new)
     return {"id": agent_id, "version": new, "status": config.status}
+
+
+@app.post("/agents/{agent_id}/generate")
+def generate_agent_steps(agent_id: str, user: User = Depends(current_user)) -> dict:
+    """Write a saved agent's steps again from its purpose and the procedures on board.
+    Nothing is saved: the person reviews the draft and saves it as an ordinary edit."""
+    row = _saved(agent_id)
+    if row["edited_by"] != str(user.id) and not _previews(user):
+        raise HTTPException(403, f"only {list(PREVIEW_ROLES)} can edit an agent someone else saved")
+    saved = row["config"]
+    result = generate_steps(Job(id=saved.id, name=saved.name, request=saved.purpose, roles_allowed=saved.roles_allowed))
+    write_audit(AuditEvent(
+        action="build", user_id=str(user.id), agent_id=saved.id, step="generate",
+        payload={"request": saved.purpose, "from_version": row["version"], "errors": result.errors,
+                 "steps": [s.id for s in result.config.steps] if result.config else []},
+        at=datetime.now(timezone.utc)))
+    return {"config": result.config, "errors": result.errors, "notes": result.notes}
 
 
 class Decision(BaseModel):

@@ -385,3 +385,6 @@ mark{background:var(--sunk);color:var(--ink-2);border:1px solid var(--line);bord
 .procedure li{display:flex;gap:12px;padding:7px 0;border-bottom:1px solid var(--line)}
 .procedure .sec{flex:0 0 34px;font-weight:600;color:var(--ink-2)}
 .cap-recover{background:var(--c-orange-l);color:var(--c-orange)}
+
+/* a newly generated draft, above the list of its steps */
+.new-steps { margin-bottom: 14px; }

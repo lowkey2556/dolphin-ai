@@ -35,3 +35,20 @@ def test_crew_can_build(monkeypatch):
     finally:
         main.app.dependency_overrides.clear()
     assert len(audit) == 1 and audit[0].action == "build"
+
+
+def test_generate_returns_a_draft_audits_it_and_saves_nothing(monkeypatch):
+    from builder.generate import Generated
+    client, audit = client_as(monkeypatch, ["crew"])
+    config = main.load_config("ese_entry_m1")
+    monkeypatch.setattr(main, "_saved", lambda agent_id: {"config": config, "version": 3, "edited_by": "7"})
+    monkeypatch.setattr(main, "generate_steps", lambda job: Generated(config=config, notes=[job.request]))
+    try:
+        mine = client.post(f"/agents/{config.id}/generate")
+        monkeypatch.setattr(main, "_saved", lambda agent_id: {"config": config, "version": 3, "edited_by": "8"})
+        other = client.post(f"/agents/{config.id}/generate")
+    finally:
+        main.app.dependency_overrides.clear()
+    assert mine.status_code == 200 and mine.json()["notes"] == [config.purpose]
+    assert other.status_code == 403                      # crew can't redo someone else's agent
+    assert [(a.action, a.step) for a in audit] == [("build", "generate")]

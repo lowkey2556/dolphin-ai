@@ -1,0 +1,34 @@
+# The ready-made agents, as job descriptions. People decide what is written here: the job
+# and who may run it. The steps are not written by hand: scripts/generate_agents.py has
+# Dolphin write them from these lines and the ship's procedures, and saves the result
+# in demo/agents/ so the app does not have to wait for the model.
+
+- id: enclosed_space_entry
+  name: Enclosed space entry
+  request: Gas tests, permit and sign-off before anyone enters a tank or void space
+  roles_allowed: [crew, officer, chief_officer, chief_engineer, master]
+
+- id: daily_engine_room_inspection
+  name: Daily engine room inspection
+  request: Daily rounds of the engine room, recording what was checked and what needs attention
+  roles_allowed: [crew, officer, chief_engineer]
+
+- id: engine_room_safety_training_quiz
+  name: Engine room safety training quiz
+  request: Teach new crew the engine room rounds, then test them with a quiz
+  roles_allowed: [crew, officer]
+
+- id: monthly_fire_extinguisher_check
+  name: Monthly fire extinguisher check (deck 2)
+  request: "Monthly check of every fire extinguisher on deck 2: pressure, seal, hose and service date"
+  roles_allowed: [crew, officer, chief_officer]
+
+- id: galley_hygiene_checklist
+  name: Galley hygiene checklist before each meal service
+  request: "Hygiene checks in the galley before each meal service: temperatures, surfaces and storage"
+  roles_allowed: [crew, chief_engineer, officer]
+
+- id: lifeboat_inspection_checklist
+  name: Lifeboat inspection checklist
+  request: Weekly lifeboat inspection; anything not right is put right or referred to the officer
+  roles_allowed: [crew, officer, chief_officer]
