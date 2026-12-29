@@ -199,8 +199,35 @@
    },
    "next": {
     "pass": "permit_validity",
-    "fail": "fix_atmosphere"
+    "fail": "gas_alert"
    }
+  },
+  {
+   "id": "gas_alert",
+   "block": "escalate",
+   "settings": {
+    "to_roles": [
+     "officer"
+    ],
+    "message": "NO-GO: gas test failed. Do not enter. The crew are following the procedure and will test again.",
+    "severity": "urgent",
+    "include_steps": [
+     "space_details",
+     "atmosphere_check"
+    ],
+    "procedure": {
+     "query": "If the readings fail: ventilate further, wait, then retest",
+     "tags": [
+      "gas_testing"
+     ]
+    }
+   },
+   "wait": {
+    "for_event": "escalation_ack",
+    "timeout_min": 15,
+    "on_timeout": "gas_alert"
+   },
+   "next": "fix_atmosphere"
   },
   {
    "id": "fix_atmosphere",

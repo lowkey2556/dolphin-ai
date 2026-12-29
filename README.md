@@ -58,7 +58,7 @@ Every agent is a combination of nine **blocks**:
 | `checklist` | Items to tick before continuing |
 | `quiz` | Multiple-choice questions for training, each answer cited |
 | `approval` | Waits for the right person, e.g. the chief officer signing an entry permit |
-| `recover` | After a failed check: shows the matching section of the approved procedures, or refers the problem to an officer. Either way the check is repeated |
+| `recover` | After a failed check: shows the matching section of the approved procedures, or refers the problem to an officer. Either way the check is repeated. A failed gas test always alerts an officer first |
 | `escalate` | Alerts officers when something fails, with a timeout |
 | `template` | Fixed-wording records: entry permit, gas test record |
 

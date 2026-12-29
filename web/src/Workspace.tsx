@@ -120,6 +120,7 @@ function NewExecution({agent,icon,start}:{agent:Agent,icon:string,start:()=>void
           {blocks.includes('search_docs') && <li>Explanations quoted from company procedures</li>}
           {approvals.length>0 && <li>{approvals.length} PIN-confirmed approval{approvals.length>1?'s':''}</li>}
           {blocks.includes('recover') && <li>If something fails: steps from the procedures to put it right, or refer it to an officer</li>}
+          {agent.steps.some(s=>s.id==='gas_alert') && <li>Officer alerted automatically if the gas test fails</li>}
           {blocks.includes('escalate') && !blocks.includes('recover') && <li>Instant alert to the officer if something fails</li>}
           {docs.map(d=><li key={d.id}>{title(String(d.settings.template_id))}</li>)}
           <li>Every step recorded in the audit log</li></ul></div>
@@ -202,7 +203,7 @@ function RunPanel({runId,agent,icon,user,ended,again,changed,handle}:{handle:Rea
         <li>Follow the company's procedure for this job; Dolphin quotes it where it helps.</li>
         {agent.rule_sets.length>0 && <li>Limits come only from the approved rule sets: {agent.rule_sets.join(', ')}. Nobody types a limit.</li>}
         {agent.steps.some(s=>s.block==='approval') && <li>Approvals go to the officer named in company policy and need their PIN.</li>}
-        <li>If something is not OK, say so. {agent.steps.some(s=>s.block==='recover') ? 'You can follow the procedure to put it right, or refer it to an officer.' : 'The agent alerts the right person.'}</li></ul></div>
+        <li>If something is not OK, say so. {agent.steps.some(s=>s.block==='recover') ? 'You can follow the procedure to put it right, or refer it to an officer.' : 'The agent alerts the right person.'}{agent.steps.some(s=>s.id==='gas_alert') && ' A failed gas test always alerts an officer.'}</li></ul></div>
       <div className="card pad"><h3><Icon name="doc"/> Documents to be Generated</h3>
         {agent.steps.filter(s=>s.block==='template').map(s=><div key={s.id} className="doc-row"><Icon name="doc"/>
           {title(String(s.settings.template_id))}</div>)}

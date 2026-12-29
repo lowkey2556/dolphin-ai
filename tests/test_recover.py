@@ -75,7 +75,15 @@ def test_recovery_needs_both_branches_and_an_escalation():
     assert any("must go to an escalate step" in e for e in errors)
 
 
+@pytest.mark.parametrize("target", ["fix_atmosphere", "gas_readings", "retest_due"])
+def test_a_failed_gas_test_must_alert_an_officer(target):
+    """Straight to the recovery steps, to a new test, or to an alert nobody has to acknowledge."""
+    errors = validate_config(config(atmosphere_check={"pass": "permit_validity", "fail": target}))
+    assert any("a failed gas test ('fail') must go to an escalate step" in e for e in errors)
+
+
 @pytest.mark.parametrize("step,section", [("fix_preconditions", ("SMS-ESE-01", "5.2")), ("fix_atmosphere", ("SMS-ESE-03", "6.1")),
+                                          ("gas_alert", ("SMS-ESE-03", "6.1")),
                                           ("fix_permit", ("SMS-ESE-02", "1.2")), ("evacuate", ("SMS-ESE-04", "3.1"))])
 def test_sample_documents_answer_each_step(db, tmp_path, monkeypatch, step, section):
     """Whole section, in document order. Uses the test embedder, not the real model."""
