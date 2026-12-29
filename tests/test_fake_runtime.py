@@ -68,8 +68,10 @@ def test_full_entry_with_gas_retest_loop_escalation_and_approval(fixture_rules):
     assert run.current == "gas_readings"
 
     rt.send(run.run_id, {"values": {**GOOD, "O2": 19.5}})            # bad reading -> NO-GO
+    assert run.current == "gas_alert" and run.status == "waiting_event"          # an officer is alerted at once
+    assert run.history[-2]["outcome"] == "fail" and "NO-GO" in run.history[-2]["message"]
+    rt.send(run.run_id, {"ack": True, "by": OFFICER})
     assert run.current == "fix_atmosphere" and run.status == "waiting_input"
-    assert run.history[-1]["outcome"] == "fail" and "NO-GO" in run.history[-1]["message"]
     rt.send(run.run_id, {"choice": "refer", "comment": "fan is broken"})
     assert run.outputs["fix_atmosphere"]["comment"] == "fan is broken"
     assert run.current == "escalate_officer" and run.status == "waiting_event"
@@ -106,7 +108,7 @@ def test_full_entry_with_gas_retest_loop_escalation_and_approval(fixture_rules):
     steps = [h["step"] for h in run.history]
     assert steps.count("gas_readings") == 2 and steps.count("escalate_officer") == 2
     assert audit[0].step == "run_started" and audit[-1].step == "run_finished"
-    assert len(audit) == len(run.history) + 2 + 3                    # + start/finish + 3 wait resumes
+    assert len(audit) == len(run.history) + 2 + 4                    # + start/finish + 4 wait resumes
     assert all(e.run_id == run.run_id and e.agent_id == "ese_entry_m1" for e in audit)
 
 
@@ -117,7 +119,7 @@ def test_real_rule_set_uses_eh40_limits():
                                     "space_type": "engine", "permit_valid_hours": 4}})
     rt.send(run.run_id, {"ticked": ALL_PRECONDITIONS})
     rt.send(run.run_id, {"values": {**GOOD, "CO": 10}})          # CO entry limit is below 10 ppm
-    assert run.current == "fix_atmosphere"
+    assert run.current == "gas_alert"
     assert "must be below 10 ppm" in run.outputs["atmosphere_check"]["results"][4]["message"]
 
 
@@ -139,17 +141,19 @@ def test_recovery_steps_never_turn_a_no_go_into_a_permit(fixture_rules):
     rt, _ = runtime(fixture_rules)
     run = rt.start(CONFIG, user_id="1", user_roles=["crew"])
     _to_entry(rt, run, 4, {**GOOD, "O2": 19.5})
+    rt.send(run.run_id, {"ack": True, "by": OFFICER})
     assert run.current == "fix_atmosphere" and run.prompt["steps"][0]["citation"]["section"] == "6.1"
     rt.send(run.run_id, {"decision": "approve", "ticked": ["x"]})    # anything but a choice changes nothing
     assert run.current == "fix_atmosphere"
     rt.send(run.run_id, {"choice": "steps"})
     assert run.current == "gas_readings" and run.outputs["atmosphere_check"]["go"] is False
     rt.send(run.run_id, {"values": {**GOOD, "O2": 19.5}})
-    assert run.current == "fix_atmosphere"                           # still NO-GO after a bad retest
+    assert run.current == "gas_alert"                                # still NO-GO, and the officer is told again
+    rt.send(run.run_id, {"ack": True, "by": OFFICER})
     rt.send(run.run_id, {"choice": "steps"})
     rt.send(run.run_id, {"values": GOOD})
     assert run.current == "permit_approval"
-    assert "escalate_officer" not in run.outputs                     # nobody had to be called
+    assert [h["step"] for h in run.history].count("gas_alert") == 2  # one alert for each failed test
 
 
 def test_rejected_permit_can_be_corrected_or_referred(fixture_rules):

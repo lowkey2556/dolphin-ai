@@ -138,8 +138,6 @@ def start(client, who, h2s):
     rid = client.post("/runs", json={"config_id": "ese_entry_m1"}, headers=who).json()["run_id"]
     for ev in (DETAILS, TICKED, readings(h2s)):
         client.post(f"/runs/{rid}/events", json=ev, headers=who).raise_for_status()
-    if h2s:                                                            # NO-GO: ask for an officer
-        client.post(f"/runs/{rid}/events", json={"choice": "refer"}, headers=who).raise_for_status()
     return rid
 
 
@@ -150,9 +148,9 @@ def test_escalation_ack_needs_the_pin_and_is_logged(client):
     r = client.post(ev, json={"ack": True}, headers=master)
     assert r.status_code == 403 and "PIN" in r.text
     r = client.post(ev, json={"ack": True, "pin": PIN}, headers=master)
-    assert r.status_code == 200 and r.json()["current_step"] == "preconditions"
+    assert r.status_code == 200 and r.json()["current_step"] == "fix_atmosphere"
     [row] = log(client, action="escalation_ack")
-    assert row["target"] == rid and row["username"] == "master1" and row["detail"]["step"] == "escalate_officer"
+    assert row["target"] == rid and row["username"] == "master1" and row["detail"]["step"] == "gas_alert"
     assert row["detail"]["to_roles"] == ["officer"] and row["device_id"] == "bridge-tablet-2"
     # the PIN is kept nowhere: not in the run, its audit rows or the log
     audit = client.get(f"/audit?run_id={rid}", headers=master).json()
@@ -248,7 +246,7 @@ def test_runs_list_shows_my_runs_and_what_waits_on_me(client):
     assert {r["run_id"] for r in mine["mine"]} == {permit, alert} and mine["for_me"] == []
     assert mine["mine"][0]["owner"] == "off1" and mine["mine"][0]["agent_id"] == "ese_entry_m1"
     waiting = {r["run_id"]: r["current_step"] for r in client.get("/runs", headers=chief).json()["for_me"]}
-    assert waiting == {permit: "permit_approval", alert: "escalate_officer"}
+    assert waiting == {permit: "permit_approval", alert: "gas_alert"}
     assert client.get(f"/runs/{permit}", headers=chief).status_code == 200
     assert client.get("/runs", headers=crew).json() == {"mine": [], "for_me": []}
     assert client.get(f"/runs/{permit}", headers=crew).status_code == 403

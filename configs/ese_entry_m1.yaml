@@ -69,7 +69,19 @@ steps:
   - id: atmosphere_check
     block: rule_check
     settings: {rule_set: ese_atmosphere_v1, readings_from: gas_readings}
-    next: {pass: permit_validity, fail: fix_atmosphere}
+    next: {pass: permit_validity, fail: gas_alert}
+
+  - id: gas_alert                  # a failed gas test always reaches an officer, whatever the crew choose next
+    block: escalate
+    settings:
+      to_roles: [officer]
+      message: "NO-GO: gas test failed. Do not enter. The crew are following the procedure and will test again."
+      severity: urgent
+      include_steps: [space_details, atmosphere_check]
+      procedure: {query: "If the readings fail: ventilate further, wait, then retest", tags: [gas_testing]}
+    # TODO-VERIFY: officer response time is a company decision; 15 is a placeholder.
+    wait: {for_event: escalation_ack, timeout_min: 15, on_timeout: gas_alert}
+    next: fix_atmosphere
 
   - id: fix_atmosphere             # done -> new readings, so a NO-GO only clears with a new test
     block: recover

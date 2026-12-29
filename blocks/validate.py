@@ -15,6 +15,7 @@ from rules.registry import list_rule_sets
 from rules.risk import classify_request
 from rules.roles import load_role_settings
 
+GAS_RULE_SETS = {"ese_atmosphere_v1"}
 NUMBER_WITH_UNIT = re.compile(r"\d+(\.\d+)?\s*(%|ppm|percent)", re.IGNORECASE)
 
 
@@ -34,6 +35,31 @@ def _reachable(steps: dict, start: str, without: str) -> set[str]:
     return seen
 
 
+def _after_alerts(steps: dict, at: str | None) -> str | None:
+    """The first step from `at` on that is not an alert."""
+    seen = set()
+    while at in steps and at not in seen and steps[at].block == "escalate" and isinstance(steps[at].next, str):
+        seen.add(at)
+        at = steps[at].next
+    return at
+
+
+def _gas_alert_checks(config: AgentConfig) -> list[str]:
+    """A failed gas test always reaches an officer: the next step is an alert that waits to be
+    acknowledged. An alert without that wait never shows on an officer's screen."""
+    errors = []
+    steps = {s.id: s for s in config.steps}
+    for step in config.steps:
+        if step.block != "rule_check" or step.settings.get("rule_set") not in GAS_RULE_SETS:
+            continue
+        alert = steps.get(step.next.get("fail")) if isinstance(step.next, dict) else None
+        if (alert is None or alert.block != "escalate" or "officer" not in alert.settings.get("to_roles", [])
+                or not alert.wait or alert.wait.for_event != "escalation_ack"):
+            errors.append(f"step '{step.id}': a failed gas test ('fail') must go to an escalate step that alerts "
+                          "the officer and waits for 'escalation_ack'")
+    return errors
+
+
 def _recovery_checks(config: AgentConfig) -> list[str]:
     """Recovery steps never replace a check: "done" must lead back to a step that comes before
     the check that failed, and through that check again. Referring goes to an escalate step."""
@@ -50,7 +76,8 @@ def _recovery_checks(config: AgentConfig) -> list[str]:
             errors.append(f"step '{step.id}': 'fail' (referred) must go to an escalate step, not '{referred.id}'")
         back = step.next["pass"]
         for gate in config.steps:
-            if not isinstance(gate.next, dict) or gate.next.get("fail") != step.id or back == gate.id:
+            if (not isinstance(gate.next, dict) or back == gate.id
+                    or step.id not in (gate.next.get("fail"), _after_alerts(steps, gate.next.get("fail")))):
                 continue
             before = _reachable(steps, config.steps[0].id, without=gate.id)
             after = _reachable(steps, back, without=gate.id)
@@ -59,9 +86,6 @@ def _recovery_checks(config: AgentConfig) -> list[str]:
                 errors.append(f"step '{step.id}': 'pass' must lead back through '{gate.id}', the check that failed, "
                               "not past it")
     return errors
-
-
-ATMOSPHERE_RULE_SET = "ese_atmosphere_v1"
 
 
 def _permit_path_checks(config: AgentConfig) -> list[str]:
@@ -74,7 +98,7 @@ def _permit_path_checks(config: AgentConfig) -> list[str]:
         policy = policies.get(step.settings.get("policy", "")) if step.block == "approval" else None
         if not policy or not policy.validity_rule_set:
             continue
-        for rule_set in (ATMOSPHERE_RULE_SET, policy.validity_rule_set):
+        for rule_set in (*sorted(GAS_RULE_SETS), policy.validity_rule_set):
             seen, todo = set(), [config.steps[0].id]
             while todo:
                 at = steps.get(todo.pop())
@@ -153,6 +177,7 @@ def validate_config(config: AgentConfig) -> list[str]:
     errors += _validity_checks(config, approval_steps)
     errors += _recovery_checks(config)
     errors += _permit_path_checks(config)
+    errors += _gas_alert_checks(config)
     uses_safety_block = False
     for step in config.steps:
         where = f"step '{step.id}'"
