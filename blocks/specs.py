@@ -1,4 +1,4 @@
-"""BlockSpecs for the 8 blocks in the library (Person A publishes, the builder reads).
+"""BlockSpecs for the 9 blocks in the library (Person A publishes, the builder reads).
 
 Settings schemas deliberately have no place for a safety threshold. Limits
 live only in approved rule-set files (rules/*.yaml) and are referenced by id.
@@ -15,6 +15,17 @@ STEP_ID = {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}
 ROLE = {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}
 TAG = {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}
 RULE_SET_ID = {"type": "string", "pattern": "^[a-z][a-z0-9_]*_v[0-9]+$"}
+
+# Steps drawn from the approved documents at run time; nobody writes them into a config.
+PROCEDURE = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["query", "tags"],
+    "properties": {
+        "query": {"type": "string", "description": "What to look up, e.g. 'What to do if the gas readings fail'."},
+        "tags": {"type": "array", "items": TAG, "minItems": 1},
+    },
+}
 
 # Fixed report templates; the template block can only use one of these.
 TEMPLATE_IDS = ["ese_entry_permit", "gas_test_record", "inspection_record", "training_record", "run_summary"]
@@ -230,7 +241,8 @@ ESCALATE = BlockSpec(
         "Alert people in the given roles, for example the officer of the watch "
         "when a gas reading fails or the attendant raises the alarm. Add a wait "
         "for 'escalation_ack' with a timeout to go to another step if nobody "
-        "acknowledges in time."
+        "acknowledges in time. 'procedure' looks up what the approved documents say "
+        "to do now, shown while the alert waits; the alert itself never waits for it."
     ),
     settings_schema={
         "$schema": SCHEMA,
@@ -242,6 +254,31 @@ ESCALATE = BlockSpec(
             "message": {"type": "string"},
             "severity": {"enum": ["info", "urgent", "emergency"], "default": "urgent"},
             "include_steps": {"type": "array", "items": STEP_ID},
+            "procedure": {**PROCEDURE, "description": "What to look up in the approved documents."},
+        },
+    },
+    safety_critical=True,
+)
+
+RECOVER = BlockSpec(
+    type="recover",
+    description=(
+        "When a check fails, let the person running the agent choose: follow the recovery "
+        "steps themselves, or refer the problem to an officer. The steps are not written here: "
+        "'procedure' says what to look up, and the matching section of the approved documents "
+        "is shown with its citations. If no document covers it, only referring is offered. Put "
+        "it on the 'fail' branch of a rule_check, checklist or approval. 'next' needs both "
+        "branches: 'pass' (steps done) goes back to the step that enters the readings or ticks "
+        "the items again, never past the failed check; 'fail' (referred) goes to an escalate step."
+    ),
+    settings_schema={
+        "$schema": SCHEMA,
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["title", "procedure"],
+        "properties": {
+            "title": {"type": "string", "description": "What is wrong, e.g. 'NO-GO: do not enter.'"},
+            "procedure": PROCEDURE,
         },
     },
     safety_critical=True,
@@ -271,5 +308,5 @@ TEMPLATE = BlockSpec(
 )
 
 BLOCK_SPECS: list[BlockSpec] = [
-    ASK_INPUTS, SEARCH_DOCS, RULE_CHECK, CHECKLIST, QUIZ, APPROVAL, ESCALATE, TEMPLATE,
+    ASK_INPUTS, SEARCH_DOCS, RULE_CHECK, CHECKLIST, QUIZ, APPROVAL, ESCALATE, RECOVER, TEMPLATE,
 ]

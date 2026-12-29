@@ -15,7 +15,77 @@ from rules.registry import list_rule_sets
 from rules.risk import classify_request
 from rules.roles import load_role_settings
 
+GAS_RULE_SETS = {"ese_atmosphere_v1"}
 NUMBER_WITH_UNIT = re.compile(r"\d+(\.\d+)?\s*(%|ppm|percent)", re.IGNORECASE)
+
+
+def _targets(step) -> list[str]:
+    nxt = list(step.next.values()) if isinstance(step.next, dict) else [step.next] if step.next else []
+    return nxt + ([step.wait.on_timeout] if step.wait and step.wait.on_timeout else [])
+
+
+def _reachable(steps: dict, start: str, without: str) -> set[str]:
+    """Steps a run can get to from `start` without going through the step `without`."""
+    seen, todo = set(), [start]
+    while todo:
+        at = todo.pop()
+        if at not in seen and at != without and at in steps:
+            seen.add(at)
+            todo += _targets(steps[at])
+    return seen
+
+
+def _after_alerts(steps: dict, at: str | None) -> str | None:
+    """The first step from `at` on that is not an alert."""
+    seen = set()
+    while at in steps and at not in seen and steps[at].block == "escalate" and isinstance(steps[at].next, str):
+        seen.add(at)
+        at = steps[at].next
+    return at
+
+
+def _gas_alert_checks(config: AgentConfig) -> list[str]:
+    """A failed gas test always reaches an officer: the next step is an alert that waits to be
+    acknowledged. An alert without that wait never shows on an officer's screen."""
+    errors = []
+    steps = {s.id: s for s in config.steps}
+    for step in config.steps:
+        if step.block != "rule_check" or step.settings.get("rule_set") not in GAS_RULE_SETS:
+            continue
+        alert = steps.get(step.next.get("fail")) if isinstance(step.next, dict) else None
+        if (alert is None or alert.block != "escalate" or "officer" not in alert.settings.get("to_roles", [])
+                or not alert.wait or alert.wait.for_event != "escalation_ack"):
+            errors.append(f"step '{step.id}': a failed gas test ('fail') must go to an escalate step that alerts "
+                          "the officer and waits for 'escalation_ack'")
+    return errors
+
+
+def _recovery_checks(config: AgentConfig) -> list[str]:
+    """Recovery steps never replace a check: "done" must lead back to a step that comes before
+    the check that failed, and through that check again. Referring goes to an escalate step."""
+    errors = []
+    steps = {s.id: s for s in config.steps}
+    for step in config.steps:
+        if step.block != "recover":
+            continue
+        if not isinstance(step.next, dict) or set(step.next) != {"pass", "fail"}:
+            errors.append(f"step '{step.id}': recover needs next with 'pass' (steps done) and 'fail' (referred)")
+            continue
+        referred = steps.get(step.next["fail"])
+        if referred and referred.block != "escalate":
+            errors.append(f"step '{step.id}': 'fail' (referred) must go to an escalate step, not '{referred.id}'")
+        back = step.next["pass"]
+        for gate in config.steps:
+            if (not isinstance(gate.next, dict) or back == gate.id
+                    or step.id not in (gate.next.get("fail"), _after_alerts(steps, gate.next.get("fail")))):
+                continue
+            before = _reachable(steps, config.steps[0].id, without=gate.id)
+            after = _reachable(steps, back, without=gate.id)
+            repeats = any(gate.id in _targets(steps[s]) for s in after)
+            if back not in before or gate.next.get("pass") in after or not repeats:
+                errors.append(f"step '{step.id}': 'pass' must lead back through '{gate.id}', the check that failed, "
+                              "not past it")
+    return errors
 
 
 def _strings(value) -> list[str]:
@@ -74,6 +144,8 @@ def validate_config(config: AgentConfig) -> list[str]:
 
     approval_steps = {s.id: s for s in config.steps if s.block == "approval"}
     errors += _validity_checks(config, approval_steps)
+    errors += _recovery_checks(config)
+    errors += _gas_alert_checks(config)
     uses_safety_block = False
     for step in config.steps:
         where = f"step '{step.id}'"

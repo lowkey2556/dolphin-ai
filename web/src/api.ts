@@ -52,11 +52,12 @@ export function example():RecordView {
 }
 
 export type Citation = {doc_id:string, section:string, page:number | null, quote:string}
+export type Passage = {text:string, score:number, citation:Citation}
 export type HistoryEntry = {step:string, block:string, outcome:string, message:string, citations:Citation[], at?:string}
 export type Field = {name:string, label:string, type:string, unit?:string, choices?:string[], required?:boolean}
 export type Prompt = {kind?:'input'|'wait', step?:string, block?:string, for_event?:string, timeout_min?:number | null,
   fields?:Field[], errors?:string[], title?:string, items?:{id:string,text:string,required?:boolean}[],
-  questions?:{text:string,choices:string[]}[], subject?:string, approver_roles?:string[], shown?:Record<string,unknown>}
+  questions?:{text:string,choices:string[]}[], steps?:Passage[], subject?:string, approver_roles?:string[], shown?:Record<string,unknown>}
 export type RunView = {run_id:string, agent_id:string, status:string, current_step:string | null, message:string,
   prompt:Prompt, history:HistoryEntry[], outputs:Record<string,any>, yours:boolean, agent_name:string}
 export type RunItem = {run_id:string, agent_id:string, agent_name:string, status:string, current_step:string | null,

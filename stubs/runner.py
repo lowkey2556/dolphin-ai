@@ -36,6 +36,8 @@ def _stub_block(step: Step, run: StubRun) -> tuple[str, dict]:
             return outcome, {"rule_set": step.settings["rule_set"], "stub_outcome": outcome}
         case "escalate":
             return "done", {"acknowledged_by": "<stub officer>"}
+        case "recover":
+            return "pass", {"choice": "steps"}
         case "approval":
             return "pass", {"approved_by": "<stub officer>"}
         case "quiz":

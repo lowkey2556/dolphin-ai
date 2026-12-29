@@ -19,7 +19,8 @@ def _start_api(pipe, headers):
         run = client.post("/runs", json={"config_id": "ese_entry_m1"}).raise_for_status().json()
         path = f"/runs/{run['run_id']}/events"
         client.post(path, json=DETAILS).raise_for_status()
-        pipe.send(client.post(path, json={"ticked": []}).raise_for_status().json())
+        client.post(path, json={"ticked": []}).raise_for_status()
+        pipe.send(client.post(path, json={"choice": "refer"}).raise_for_status().json())
         pipe.recv()  # Stay alive at the wait until the parent kills this process.
 
 
@@ -47,7 +48,7 @@ def test_kill_api_during_wait(db):
         assert client.get(path).json() == run
         assert client.post(path + "/events", json={}, headers=other).status_code == 409
         resumed = client.post(path + "/events", json={"ack": True, "pin": "2468"}, headers=other).raise_for_status().json()
-        assert resumed["current_step"] == "gas_readings"
+        assert resumed["current_step"] == "preconditions"
         assert resumed["history"] == run["history"]
     assert [e["step"] for e in read_audit(run["run_id"])].count("run_started") == 1
     assert verify_chain()[0]
@@ -75,6 +76,7 @@ def test_repeated_timeouts_keep_loop_count(db):
     rt = GraphRuntime()
     run = rt.start(load_config("ese_entry_m1"), "1", ["officer"])
     run = rt.send(rt.send(run, DETAILS), {"ticked": []})
+    run = rt.send(run, {"choice": "refer"})
     for _ in range(MAX_PASSES_PER_STEP):
         run = rt.send(run, {"timeout": True})
     saved = GraphRuntime().get(run.run_id)

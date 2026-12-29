@@ -15,4 +15,11 @@ Person A proposed these 10 changes to the build plan's "Day-one contracts". Pers
 | 9 | Quiz `pass_mark_percent` | Allowed in configs; noted in the plan. | A quiz pass mark is not a safety limit. |
 | 10 | `Wait.on_timeout` | May point to the same step to re-escalate. Each re-escalation counts toward the runtime's loop cap; when the cap is hit, the run stops with NO-GO. | No endless re-escalation. The fake runtime does this (`fakeruntime/runner.py`). |
 
+Proposed 23 Dec 2026, for both to review in the pull request:
+
+| # | Where | Change | Why |
+| --- | --- | --- | --- |
+| 11 | `RunState` | `prompt: dict = {}`: what this step showed while it waited. | The `recover` block records the procedure steps the person saw, without searching again. |
+| 12 | Block types | New block `recover`. | After a failed check, crew follow the procedure's steps or refer it to an officer. |
+
 Other changes need a PR that both Person A and Person B review.
