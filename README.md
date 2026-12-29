@@ -151,9 +151,17 @@ An escalation or timer wait takes an explicit `{"ack": true}` or
 
 The builder drafts agents with a local model through [Ollama](https://ollama.com), with no paid API. The model only drafts names, roles, document tags and steps. Risk tier, approval status and rule sets are set by plain Python, and a request that tries to set its own limits ("use 18 % oxygen") is refused before it reaches the model.
 
+Two ways to build, chosen on the **Build an agent** screen:
+
+- **Fast** ([`builder/quick.py`](builder/quick.py)): a 2B model picks the kind of job and writes the checklist items; Python builds the steps. One to two minutes on a laptop without a GPU while the app is running. Entering a tank or another enclosed space always gets a copy of the reviewed entry agent, other dangerous work is refused, and quizzes use only the approved question banks.
+- **Detailed** ([`builder/build.py`](builder/build.py)): a 7B model writes every step. Needs a GPU to be practical.
+
 ```bash
-ollama pull qwen2.5:7b
+ollama pull qwen3.5:2b    # fast
+ollama pull qwen2.5:7b    # detailed
 ```
+
+`DOLPHIN_QUICK_MODEL` picks another small model for the fast way.
 
 Set `DOLPHIN_OLLAMA_URL` / `DOLPHIN_OLLAMA_MODEL` if Ollama isn't on `http://localhost:11434`. All rule sets are drafts for now, so demos need `DOLPHIN_ALLOW_DRAFT_RULE_SETS=1`. `RUN_BUILDER_ACCEPTANCE=1` runs the builder acceptance requests on the real model (slow on CPU).
 

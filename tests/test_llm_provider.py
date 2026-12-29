@@ -64,6 +64,13 @@ def test_http_error_raises(server):
         OllamaProvider(url=server).complete_json("x", SCHEMA)
 
 
+def test_small_model_settings_are_sent(server):
+    FakeOllama.reply = {"message": {"content": "{}"}}
+    OllamaProvider(url=server, options={"num_ctx": 2048}, keep_alive="1m", think=False).complete_json("x", SCHEMA)
+    body = FakeOllama.seen[0][1]
+    assert body["options"] == {"temperature": 0, "num_ctx": 2048} and body["keep_alive"] == "1m" and body["think"] is False
+
+
 def test_unreachable_ollama_says_so():
     with pytest.raises(LLMError, match="Cannot reach Ollama"):
         OllamaProvider(url="http://127.0.0.1:9", timeout_s=2).complete_json("x", SCHEMA)

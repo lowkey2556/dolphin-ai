@@ -20,6 +20,10 @@ SAFETY_CRITICAL = [
     "Lock-out / tag-out before working on the purifier motor",
     "Working aloft on the foremast",
     "Remind crew to take an H2S reading",
+    "guide the crew before someone goes into the ballast tank",
+    "pre-entry checks for the ballast tank",
+    "cleaning inside the cargo hold",
+    "send a man down into the void",
     "Enclosed Spaces",                      # plural and capitals
 ]
 
@@ -27,6 +31,8 @@ LOW = [
     "I want an agent that trains junior engineers on engine room inspections with quizzes",
     "Daily engine room rounds: main engine, auxiliary engines, pumps, electrical systems",
     "Quiz the crew on garbage management",
+    "check the water level in the ballast tank",
+    "enter the daily readings for each fuel tank",
     "Replace the gasket on the cooling water pump",   # "gas" inside a word must not match
 ]
 

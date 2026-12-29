@@ -10,6 +10,7 @@ type Line = {from:'you'|'builder', text:string}
 export function Builder({token,back,review}:{token:string,back:()=>void,review:(record:RecordView)=>void}){
   const [ask,setAsk] = useState('')               // the request as sent; empty until the first send
   const [draftText,type] = useState('')
+  const [mode,setMode] = useState<'quick'|'detailed'>('quick')
   const [answers,setAnswers] = useState<Record<string,string>>({})
   const [questions,setQuestions] = useState<Question[]>([])
   const [lines,setLines] = useState<Line[]>([])
@@ -27,7 +28,7 @@ export function Builder({token,back,review}:{token:string,back:()=>void,review:(
     working(true)
     fail('')
     try {
-      const reply = await request<BuildResult>('/builds',token,{request:text,answers:given})
+      const reply = await request<BuildResult>('/builds',token,{request:text,answers:given,mode})
       if(mine!==round.current) return
       setAnswers(given)
       setQuestions(reply.questions)
@@ -80,6 +81,12 @@ export function Builder({token,back,review}:{token:string,back:()=>void,review:(
       <label>What should the agent do?<textarea name="request" value={draftText} onChange={e=>type(e.target.value)}
         placeholder="For example: guide crew through enclosed space entry and check gas readings before the permit"/></label>
       <small>Describe the job in plain words. Don't type safety limits: they come from approved rule sets.</small>
+      <fieldset className="modes"><legend>How should I build it?</legend>
+        <label><input type="radio" name="mode" checked={mode==='quick'} onChange={()=>setMode('quick')}/>
+          <span><b>Fast</b><small>1 to 2 minutes. Checklists, quizzes and questions about the manuals. Tank entry uses the reviewed agent.</small></span></label>
+        <label><input type="radio" name="mode" checked={mode==='detailed'} onChange={()=>setMode('detailed')}/>
+          <span><b>Detailed</b><small>The AI writes every step. Slow without a graphics card: 10 minutes or more.</small></span></label>
+      </fieldset>
       <button disabled={!draftText.trim()}>Send</button>
     </form>}
 
@@ -87,7 +94,7 @@ export function Builder({token,back,review}:{token:string,back:()=>void,review:(
       {lines.map((l,i)=><p key={i} className={'bubble '+l.from}>
         <small>{l.from==='you'?'You':'Builder'}</small>{l.text}</p>)}
       {busy && <p className="bubble builder" role="status"><small>Builder</small>
-        Drafting… On a ship's computer this can take a few minutes.</p>}
+        {mode==='quick' ? 'Drafting… This usually takes 1 to 2 minutes.' : 'Drafting… On a ship\'s computer this can take 10 minutes or more.'}</p>}
     </div>
 
     {questions.length>0 && !busy && <form className="chat-answers" onSubmit={answer}>
@@ -110,11 +117,15 @@ export function Builder({token,back,review}:{token:string,back:()=>void,review:(
 
 function DraftCard({draft,errors,review}:{draft:Agent,errors:string[],review:()=>void}){
   const critical = draft.risk_tier==='safety_critical'
+  const aiItems = !critical && draft.steps.some(s=>s.block==='checklist')
   return <section className="draft">
     <div className="bar"><h2>{draft.name}</h2><mark>{label(draft.risk_tier)} risk</mark></div>
     <small>For {draft.roles_allowed.map(label).join(', ')}
       {draft.rule_sets.length>0 && ' · Rule sets: '+draft.rule_sets.join(', ')}</small>
-    <ol>{draft.steps.map(s=><li key={s.id}>{label(s.block)} <small>/ {s.id}</small></li>)}</ol>
+    <ol>{draft.steps.map(s=><li key={s.id}>{label(s.block)} <small>/ {s.id}</small>
+      {s.block==='checklist' && Array.isArray(s.settings.items) && <ul>{(s.settings.items as {id?:string,text?:string}[]).map((it,i)=>
+        <li key={it.id ?? i}>{it.text ?? String(it)}</li>)}</ul>}</li>)}</ol>
+    {aiItems && <p className="alert">The AI wrote these items. Check each one: remove what is wrong and add what is missing before you save.</p>}
     {errors.length>0
       ? <p role="alert">This draft can't be saved yet:{'\n'+errors.join('\n')}</p>
       : <>
