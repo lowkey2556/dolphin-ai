@@ -202,10 +202,19 @@ cite{display:block;font-size:12px;font-style:normal;margin-top:4px}
 .chip{display:inline-flex;align-items:center;gap:4px;background:var(--sunk);border:1px solid var(--line);border-radius:6px;padding:2px 8px;font:12px var(--mono)}
 
 /* finished-step timeline (history) */
-.timeline{list-style:none;padding:0 0 0 4px;margin:12px 0 0;border-left:2px solid var(--line)}
-.timeline>li{position:relative;margin:0 0 8px 16px;padding:12px 16px;background:var(--card);border:1px solid var(--line);border-radius:8px;font-size:14px}
-.timeline>li::before{content:"";position:absolute;left:-24px;top:14px;width:12px;height:12px;border-radius:50%;background:var(--ok);border:2px solid var(--card)}
-.timeline>li.fail::before{background:var(--bad)}
+.timeline{list-style:none;padding:0;margin:16px 0 0}
+.timeline>li{--step:var(--ok);position:relative;margin:0;padding:2px 0 28px 42px;min-height:60px;font-size:14px}
+.timeline>li.fail{--step:var(--bad)}
+.timeline>li:is(.now,.ahead){--step:var(--line-2)}
+.timeline>li:last-child{min-height:0;padding-bottom:2px}
+.timeline>li:not(:last-child)::after{content:"";position:absolute;left:12px;top:32px;bottom:6px;width:3px;border-radius:2px;background:var(--step)}
+.mark{position:absolute;left:0;top:0;width:27px;height:27px;border-radius:50%;display:grid;place-items:center;background:var(--step);color:var(--card)}
+.now>.mark{background:var(--ink)}
+.now>.mark::after{content:"";width:9px;height:9px;border-radius:50%;background:var(--card)}
+.ahead>.mark{background:var(--card);border:2px solid var(--line-2)}
+.timeline>li>b{font-weight:600;color:var(--step)}
+.timeline>li.now>b{color:var(--ink)}
+.timeline>li.ahead>b{color:var(--muted);font-weight:500}
 .timeline b{font-weight:500}
 .outcome{float:right;font-size:12px;color:var(--muted)}
 .fail>.outcome{color:var(--bad)}
@@ -238,7 +247,8 @@ table.clickable tbody tr{cursor:pointer}table.clickable tbody tr:hover{backgroun
 .ai-summary b{font-weight:600}
 .mini-timeline{list-style:none;padding:0;margin:0}
 .mini-timeline li{display:flex;gap:10px;align-items:flex-start;padding:0 0 12px;position:relative}
-.mini-timeline li:not(:last-child)::after{content:"";position:absolute;left:9px;top:24px;bottom:4px;width:2px;background:var(--line)}
+.mini-timeline li:not(:last-child)::after{content:"";position:absolute;left:9px;top:24px;bottom:4px;width:2px;border-radius:1px;background:var(--ok)}
+.mini-timeline li.fail:not(:last-child)::after{background:var(--bad)}
 .mini-timeline div{display:flex;flex-direction:column}
 .mini-timeline b{font-size:13.5px;font-weight:500}
 .document pre{background:var(--paper);border-color:var(--line-2);border-left:3px solid var(--ink);font-size:13px;padding:24px 28px;line-height:1.7}
@@ -377,7 +387,12 @@ mark{background:var(--sunk);color:var(--ink-2);border:1px solid var(--line);bord
 .profile-btn{padding:3px 10px 3px 4px;text-align:left}
 .profile-btn .who{margin:0}
 .profile-btn:hover,.profile-btn[aria-expanded=true]{border-color:var(--r)}
-.profile-panel{position:absolute;right:0;top:calc(100% + 8px);width:320px;max-width:calc(100vw - 32px);background:var(--card);border:1px solid var(--line-2);border-radius:12px;padding:20px;box-shadow:0 8px 24px rgba(10,16,24,.18);z-index:10;font-size:14px}
+.profile-panel{position:absolute;right:0;top:calc(100% + 8px);width:320px;max-width:calc(100vw - 32px);background:var(--card);border:1px solid var(--line-2);border-radius:12px;padding:20px;box-shadow:0 8px 24px rgba(10,16,24,.18);z-index:10;font-size:14px;max-height:calc(100vh - 96px);overflow-y:auto}
+.switch{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-bottom:16px;margin-bottom:12px;border-bottom:1px solid var(--line)}
+.profile-panel .switch h4{grid-column:1/-1;margin:0}
+.switch button{justify-content:flex-start;text-align:left;background:var(--sunk);color:var(--ink);border:1px solid var(--line);font-size:13px;padding:8px;gap:8px}
+.switch button:hover{background:var(--blue-l)}
+.switch button span:last-child{display:flex;flex-direction:column;line-height:1.3}
 .profile-head{display:flex;align-items:center;gap:12px;padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid var(--line)}
 .profile-head div{display:flex;flex-direction:column}
 .profile-head b{font-size:16px;font-weight:600}

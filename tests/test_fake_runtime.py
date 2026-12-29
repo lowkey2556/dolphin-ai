@@ -11,6 +11,7 @@ from blocks.library import Recover, RuleCheck, SearchDocs, default_blocks
 from blocks.validate import validate_config
 from contracts.models import AgentConfig, Citation, SearchResult
 from fakeruntime.runner import MAX_PASSES_PER_STEP, FakeRuntime
+from tests.signoff import ese_with_sign_off
 
 ROOT = Path(__file__).parents[1]
 CONFIG = AgentConfig.model_validate(yaml.safe_load((ROOT / "configs" / "ese_entry_m1.yaml").read_text(encoding="utf-8")))
@@ -56,7 +57,7 @@ def test_config_is_valid():
     assert validate_config(CONFIG) == []
 
 
-def test_full_entry_with_gas_retest_loop_escalation_and_approval(fixture_rules):
+def test_full_entry_with_gas_retest_loop_and_escalation(fixture_rules):
     rt, audit = runtime(fixture_rules)
     run = rt.start(CONFIG, user_id="1", user_roles=["officer"])
     assert run.status == "waiting_input" and run.current == "space_details"
@@ -83,12 +84,6 @@ def test_full_entry_with_gas_retest_loop_escalation_and_approval(fixture_rules):
     assert run.current == "gas_readings"
 
     rt.send(run.run_id, {"values": GOOD})                            # GO
-    assert run.current == "permit_approval" and run.status == "waiting_input"
-    rt.send(run.run_id, {"decision": "approve", "by": {"user_id": "1", "username": "me", "roles": ["chief_officer"]}})
-    assert run.current == "permit_approval"                          # can't approve own request
-    rt.send(run.run_id, {"decision": "approve", "by": CHIEF_ENGINEER})
-    assert run.current == "permit_approval"                          # deck space: chief officer or master
-    rt.send(run.run_id, {"decision": "approve", "by": CHIEF_OFFICER})
     assert "Enclosed space entry permit record" in run.outputs["permit_record"]["document"]
     assert run.current == "work_status"
 
@@ -152,13 +147,27 @@ def test_recovery_steps_never_turn_a_no_go_into_a_permit(fixture_rules):
     rt.send(run.run_id, {"ack": True, "by": OFFICER})
     rt.send(run.run_id, {"choice": "steps"})
     rt.send(run.run_id, {"values": GOOD})
-    assert run.current == "permit_approval"
+    assert run.current == "work_status"
     assert [h["step"] for h in run.history].count("gas_alert") == 2  # one alert for each failed test
+
+
+def test_optional_sign_off_needs_the_right_officer(fixture_rules):
+    rt, _ = runtime(fixture_rules)
+    assert validate_config(ese_with_sign_off()) == []
+    run = rt.start(ese_with_sign_off(), user_id="1", user_roles=["officer"])
+    _to_entry(rt, run, 4)
+    assert run.current == "permit_approval" and run.status == "waiting_input"
+    rt.send(run.run_id, {"decision": "approve", "by": {"user_id": "1", "username": "me", "roles": ["chief_officer"]}})
+    assert run.current == "permit_approval"                          # can't approve own request
+    rt.send(run.run_id, {"decision": "approve", "by": CHIEF_ENGINEER})
+    assert run.current == "permit_approval"                          # deck space: chief officer or master
+    rt.send(run.run_id, {"decision": "approve", "by": CHIEF_OFFICER})
+    assert run.current == "work_status"
 
 
 def test_rejected_permit_can_be_corrected_or_referred(fixture_rules):
     rt, _ = runtime(fixture_rules)
-    run = rt.start(CONFIG, user_id="1", user_roles=["crew"])
+    run = rt.start(ese_with_sign_off(), user_id="1", user_roles=["crew"])
     _to_entry(rt, run, 4)
     rt.send(run.run_id, {"decision": "reject", "by": CHIEF_OFFICER})
     assert run.current == "fix_permit"
@@ -196,23 +205,22 @@ def _to_entry(rt, run, hours, readings=GOOD):
     rt.send(run.run_id, {"values": readings})
 
 
-def test_permit_longer_than_8_hours_is_never_sent_for_approval(fixture_rules):
+def test_permit_longer_than_8_hours_is_never_issued(fixture_rules):
     rt, _ = runtime(fixture_rules)
     run = rt.start(CONFIG, user_id="1", user_roles=["officer"])
     _to_entry(rt, run, 12)
     assert run.current == "fix_permit"
     assert "must be at most 8 hours" in run.outputs["permit_validity"]["results"][1]["message"]
-    assert "permit_approval" not in run.outputs
+    assert "permit_record" not in run.outputs
 
 
 def test_expired_permit_orders_everyone_out(fixture_rules):
     rt, _ = runtime(fixture_rules)
     run = rt.start(CONFIG, user_id="1", user_roles=["officer"])
     _to_entry(rt, run, 2)
-    rt.send(run.run_id, {"decision": "approve", "by": OFFICER})     # the master alone is enough
     assert run.current == "work_status"
-    # the master approved it 3 hours ago; a 2-hour permit has expired
-    run.outputs["permit_approval"]["at"] = (datetime.now(timezone.utc) - timedelta(hours=3)).isoformat()
+    # the permit was issued 3 hours ago; a 2-hour permit has expired
+    run.outputs["permit_validity"]["checked_at"] = (datetime.now(timezone.utc) - timedelta(hours=3)).isoformat()
     rt.send(run.run_id, {"ticked": []})
     assert run.current == "permit_expired" and run.outputs["permit_in_date"]["go"] is False
     rt.send(run.run_id, {"ack": True, "by": OFFICER})

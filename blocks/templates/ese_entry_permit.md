@@ -12,4 +12,6 @@
 ${body}
 
 ---
+If no approval is shown above, nobody signed this permit in the app. MSC.581(110) para 5.1: entry is authorised by the master or a person the master nominates.
+
 This record was filled from the agent's steps. Limits and results come from the approved rule set named in the record, not from this template.

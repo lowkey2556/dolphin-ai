@@ -107,7 +107,8 @@ RULE_CHECK = BlockSpec(
         "fails. A gas detector whose calibration_valid_until date has passed, or "
         "is missing, fails too. For the entry permit rule set, collect permit_valid_hours "
         "in the readings step; to check during entry that the issued permit has not "
-        "expired, set permit_from to the approval step that authorised it. Use 'next' "
+        "expired, set permit_from to the step that issued it: the approval step, or without "
+        "one the permit rule_check done before entry. Use 'next' "
         "with pass and fail branches after this step."
     ),
     settings_schema={
@@ -118,8 +119,8 @@ RULE_CHECK = BlockSpec(
         "properties": {
             "rule_set": RULE_SET_ID,
             "readings_from": {**STEP_ID, "description": "Id of the ask_inputs step that collected the readings."},
-            "permit_from": {**STEP_ID, "description": "Id of the approval step that issued the permit; "
-                            "hours left on the permit count from its approval."},
+            "permit_from": {**STEP_ID, "description": "Id of the step that issued the permit: the approval step, "
+                            "or the permit rule_check done before entry. Hours left count from then."},
         },
     },
     safety_critical=True,

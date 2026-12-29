@@ -20,8 +20,9 @@ roles: [crew, officer, chief_officer, chief_engineer, master, builder, admin]
 agents_need_approval: false
 
 approvals:
-  # Decided 2026-12-23: one officer sign-off is enough for an entry permit. The
-  # two policies after it (prepare, then the master authorises) stay for a
+  # Decided 2026-12-29: the ready-made enclosed space agent has no permit sign-off;
+  # a failed gas test still always alerts an officer. This policy (one officer
+  # sign-off) is for a company that wants one. The two policies after it (prepare, then the master authorises) stay for a
   # company that wants both, and for agents already saved with them.
   entry_permit_sign_off:
     description: Issues the entry permit with one sign-off, by the responsible officer for that space or the master.

@@ -25,19 +25,22 @@ function ThemeToggle(){
   }}><Icon name={theme==='dark'?'sun':'moon'} size={17}/></button>
 }
 
+type Credentials = {username:string,password:string}
 const SUPERVISORS = ['officer','master','admin']
 
 function App(){
   const [user,login] = useState<Session>()
   const [error,fail] = useState('')
-  async function signIn(credentials:{username:string,password:string}){
-    fail('')
-    try {
-      const session = await request<Session>('/auth/login','',credentials)
-      login({...session,username:credentials.username})
-    } catch(err){ fail((err as Error).message) }
+  async function open(credentials:Credentials){
+    const session = await request<Session>('/auth/login','',credentials)
+    login({...session,username:credentials.username})
   }
-  if(user) return <Shell user={user} logout={(reason='')=>{fail(reason);login(undefined)}}/>
+  async function signIn(credentials:Credentials){
+    fail('')
+    try { await open(credentials) } catch(err){ fail((err as Error).message) }
+  }
+  // the key gives each person a fresh screen, so nothing of the last one stays open
+  if(user) return <Shell key={user.username} user={user} switchTo={open} logout={(reason='')=>{fail(reason);login(undefined)}}/>
   return <main className="sea"><ThemeToggle/><form className="login" onSubmit={e=>{
     e.preventDefault()
     const f = new FormData(e.currentTarget)
@@ -57,7 +60,7 @@ function App(){
 type View = {page:'home'} | {page:'build'} | {page:'inbox'} | {page:'audit'} | {page:'draft', record:RecordView}
   | {page:'agent', agentId:string, mode:Mode}
 
-function Shell({user,logout}:{user:Session,logout:(reason?:string)=>void}){
+function Shell({user,switchTo,logout}:{user:Session,switchTo:(c:Credentials)=>Promise<void>,logout:(reason?:string)=>void}){
   const [view,go] = useState<View>({page:'home'})
   const [waiting,count] = useState(0)
   const token = user.access_token
@@ -82,7 +85,7 @@ function Shell({user,logout}:{user:Session,logout:(reason?:string)=>void}){
           {waiting>0 && <span className="badge">{waiting}</span>}</button>
         {supervisor && <button className={'ghost nav-audit'+(view.page==='audit'?' on':'')} onClick={()=>go({page:'audit'})}><Icon name="shield" size={16}/> Audit</button>}
         <ThemeToggle/>
-        <Profile user={user} ended={ended}/>
+        <Profile user={user} switchTo={switchTo} ended={ended}/>
         <button className="ghost nav-logout" onClick={()=>logout()}><Icon name="logout" size={16}/> Logout</button>
       </nav>
     </header>

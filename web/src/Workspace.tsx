@@ -191,8 +191,10 @@ function RunPanel({runId,agent,icon,user,ended,again,changed,handle}:{handle:Rea
         {error && <p role="alert">{error} <button className="quiet" onClick={()=>void load()}>Reload</button></p>}
       </div>
       {run.history.length>0 && <details className="card pad earlier" open>
-        <summary>Completed steps · {run.history.length}</summary>
-        <ol className="timeline">{[...run.history].reverse().map((h,i)=><Done key={i} entry={h} output={outputOf(run,h)} token={token}/>)}</ol>
+        <summary>All steps · {run.history.length} done</summary>
+        <ol className="timeline">{run.history.map((h,i)=><Done key={i} entry={h} output={outputOf(run,h)} token={token}/>)}
+          {steps.slice(at).map((s,i)=><li key={s} className={i===0?'now':'ahead'}><span className="mark"/><b>{title(s)}</b>
+            {i===0 && <span className="outcome">Now</span>}</li>)}</ol>
       </details>}
     </div>
     <aside className="right">{handle}

@@ -71,7 +71,7 @@ Every agent is a combination of nine **blocks**:
 | Missing or unusable reading | Always NO-GO |
 | Permit length | Never more than 8 hours; a permit that expires during entry orders everyone out ([`rules/ese_permit_v1.yaml`](rules/ese_permit_v1.yaml)) |
 | Gas detector calibration | Overdue or missing date → NO-GO (MSC.581(110) para 7.2) |
-| Who approves | Company settings in [`rules/policy/roles.yaml`](rules/policy/roles.yaml): one sign-off per entry permit, by the chief officer (deck spaces), the chief engineer (engine spaces) or the master |
+| Who approves | Company settings in [`rules/policy/roles.yaml`](rules/policy/roles.yaml). The ready-made enclosed space agent has no permit sign-off; an agent that needs one can use the policy there: the chief officer (deck spaces), the chief engineer (engine spaces) or the master |
 | High-risk requests | Enclosed space, gas testing, hot work, isolation, work at height → safety-critical, needs the master's approval ([`rules/policy/risk_tiers.yaml`](rules/policy/risk_tiers.yaml)) |
 | Four eyes | Nobody approves their own request |
 | PIN for senior roles | Officers, masters and admins confirm agent approvals, permit decisions, escalation acknowledgements and role changes with a personal PIN, hashed and checked on the ship's own server (works offline). Five wrong PINs lock it for 15 minutes. |

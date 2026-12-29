@@ -187,7 +187,7 @@ def build_prompt(request: str, answers: dict[str, str], questions_left: int,
         "Document tags: " + ", ".join(tags),
         "Worked example: a complete, reviewed enclosed space entry agent. When a request needs gas "
         "readings, permits, approvals or escalation, follow its pattern (readings -> rule_check -> "
-        "escalate on fail; the permit rule_checks around the authorising approval; 'next' ids that "
+        "escalate on fail; the permit rule_check before entry and the one during the work; 'next' ids that "
         "exist) and adapt the steps to the request. Use only the parts a request needs:\n"
         + worked_example(),
         f"Request: {request}",

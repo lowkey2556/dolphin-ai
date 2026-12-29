@@ -62,7 +62,7 @@ def config(**nexts):
     return AgentConfig.model_validate(data)
 
 
-@pytest.mark.parametrize("target", ["permit_validity", "permit_approval", "permit_record", "work_status"])
+@pytest.mark.parametrize("target", ["permit_validity", "permit_record", "work_status"])
 def test_recovery_can_not_skip_the_failed_check(target):
     errors = validate_config(config(fix_atmosphere={"pass": target, "fail": "escalate_officer"}))
     assert any("'atmosphere_check', the check that failed" in e for e in errors)

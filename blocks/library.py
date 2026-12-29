@@ -124,7 +124,8 @@ class RuleCheck:
                                 output={"rule_set": settings["rule_set"], "results": []})
         ok = all_passed(results)
         failed = [r.message for r in results if not r.passed]
-        output = {"rule_set": settings["rule_set"], "results": [r.model_dump() for r in results], "go": ok}
+        output = {"rule_set": settings["rule_set"], "results": [r.model_dump() for r in results], "go": ok,
+                  "checked_at": datetime.now(timezone.utc).isoformat()}
         if "PERMIT_VALID_UNTIL" in readings:
             output["permit_valid_until"] = readings["PERMIT_VALID_UNTIL"]
         return BlockOutcome(
@@ -160,8 +161,9 @@ DERIVED = ("CAL_DAYS_LEFT", "PERMIT_HOURS", "PERMIT_HOURS_LEFT", "PERMIT_VALID_U
 def _with_permit_hours(readings: dict, settings: dict, state: RunState) -> dict:
     """Add PERMIT_HOURS (validity asked for) and PERMIT_HOURS_LEFT for the permit rule set.
 
-    With "permit_from", hours left count down from when that approval step approved
-    the permit; if it hasn't approved, PERMIT_HOURS_LEFT is left out (MISSING, so fail).
+    With "permit_from", hours left count down from when that step issued the permit: an
+    approval step that approved it, or the permit rule_check that passed. If it hasn't been
+    issued, PERMIT_HOURS_LEFT is left out (MISSING, so fail).
     Without it the permit isn't issued yet, so hours left equals the hours asked for.
     """
     out = dict(readings)   # typed-in derived values were already dropped by _with_calibration_days
@@ -177,10 +179,14 @@ def _with_permit_hours(readings: dict, settings: dict, state: RunState) -> dict:
         out["PERMIT_HOURS_LEFT"] = readings[PERMIT_HOURS_FIELD]
         return out
     issued = state.outputs.get(src) or {}
-    if issued.get("approved") is not True or not issued.get("at"):
+    if issued.get("approved") is True:
+        at = issued.get("at")
+    elif issued.get("go") is True and issued.get("rule_set") == settings["rule_set"]:
+        at = issued.get("checked_at")
+    else:
         return out
     try:
-        issued_at = datetime.fromisoformat(issued["at"])
+        issued_at = datetime.fromisoformat(at)
     except (TypeError, ValueError):
         return out
     valid_until = issued_at + timedelta(hours=float(hours))
