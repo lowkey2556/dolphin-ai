@@ -78,13 +78,13 @@ export function Step({run,user,busy,send}:{run:RunView,user:Session,busy:boolean
   if(p.block==='checklist') return <form className="step" onSubmit={submit(f=>({ticked:f.getAll('ticked').map(String)}))}>
     <b>{p.title}</b>
     {(p.items??[]).map(it=><label key={it.id} className="tick"><input type="checkbox" name="ticked" value={it.id}/>{it.text}</label>)}
-    <small>Leave a box empty if that item is not OK.</small>
-    <button disabled={busy}>Submit checklist</button></form>
+    <div className="step-foot"><span className="hint"><Icon name="info" size={16}/> Leave a box empty if that item is not OK.</span>
+      <button disabled={busy}>Submit checklist</button></div></form>
   if(p.block==='quiz') return <form className="step" onSubmit={submit(f=>({answers:(p.questions??[]).map((_,i)=>Number(f.get('q'+i)))}))}>
     <b>{p.title}</b>
     {(p.questions??[]).map((q,i)=><fieldset key={i}><legend>{i+1}. {q.text}</legend>
       {q.choices.map((c,j)=><label key={j} className="tick"><input type="radio" name={'q'+i} value={j} required/>{c}</label>)}</fieldset>)}
-    <button disabled={busy}>Submit answers</button></form>
+    <div className="step-foot"><button disabled={busy}>Submit answers</button></div></form>
   if(p.block==='search_docs') return <form className="step" onSubmit={submit(f=>({question:String(f.get('question'))}))}>
     <label>Your question<input name="question" required/></label><button disabled={busy}>Search the manuals</button></form>
   if(p.block==='approval'){

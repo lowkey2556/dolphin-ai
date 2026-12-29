@@ -3,6 +3,7 @@
 // First time only: npx playwright install chromium
 import assert from 'node:assert/strict'
 import {test, after, before} from 'node:test'
+import {fileURLToPath} from 'node:url'
 import {createServer} from 'vite'
 import {chromium} from 'playwright'
 
@@ -18,7 +19,7 @@ const draft = {
 
 let server, browser, base
 before(async () => {
-  server = await createServer({root:new URL('..', import.meta.url).pathname, logLevel:'silent',
+  server = await createServer({root:fileURLToPath(new URL('..', import.meta.url)), logLevel:'silent',
     server:{port:0, strictPort:false}})
   await server.listen()
   base = server.resolvedUrls.local[0]
@@ -37,14 +38,15 @@ async function signedIn(reply){
     const json = path === '/auth/login' ? {access_token:'t', token_type:'bearer', roles:['builder']}
       : path === '/agents' && route.request().method() === 'GET' ? []
       : path === '/agents' ? {id:body.id, version:1, status:'published'}
+      : path === '/runs' ? {mine:[], for_me:[]}
       : path === '/builds' ? reply(body) : null
     await route.fulfill(json === null ? {status:404, json:{detail:'not found'}} : {json})
   })
   await page.goto(base)
   await page.getByLabel('Username').fill('bosun')
   await page.getByLabel('Password').fill('pw')
-  await page.getByRole('button', {name:/Open workspace/}).click()
-  await page.getByRole('button', {name:'Build', exact:true}).click()
+  await page.getByRole('button', {name:'Sign in', exact:true}).click()
+  await page.getByRole('button', {name:'New Agent', exact:true}).click()
   return {page, calls}
 }
 
@@ -68,7 +70,7 @@ test('asks questions, sends the answers back, then saves the draft', async () =>
 
   await page.getByRole('button', {name:/Review and save/}).click()
   await page.getByRole('button', {name:'Save agent'}).click()
-  await page.getByRole('heading', {name:'Agents'}).waitFor()
+  await page.getByRole('heading', {name:'Agents', exact:true}).waitFor()
   const saved = calls.find(c => c.path === '/agents' && c.method === 'POST')
   assert.equal(saved.body.id, 'engine_room_rounds')
   assert.equal(saved.body.steps.length, 2)

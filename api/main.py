@@ -220,10 +220,11 @@ def reset_pin(username: str, body: PinReset, request: Request,
 # --- search ---
 
 @app.get("/search", response_model=list[SearchResult])
-def search_docs(q: str, tags: list[str] = Query(default=[]), k: int = Query(default=5, ge=1, le=10),
-                user: User = Depends(current_user)) -> list[SearchResult]:
-    from knowledge.search import search
-    return search(q, tags, k)
+def search_docs(q: str, tags: list[str] = Query(default=[]), prefer: list[str] = Query(default=[]),
+                k: int = Query(default=5, ge=1, le=10), user: User = Depends(current_user)) -> list[SearchResult]:
+    """`tags` keeps to documents with these tags; `prefer` leaves them only for a clearly better match."""
+    from knowledge.search import search, search_preferring
+    return search_preferring(q, prefer, k) if prefer and not tags else search(q, tags, k)
 
 
 # --- documents (the approved PDFs the answers quote) ---
