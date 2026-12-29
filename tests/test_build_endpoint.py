@@ -28,6 +28,18 @@ def test_build_is_audited(monkeypatch):
     assert audit[0].payload["request"] == "enclosed space entry agent"
 
 
+def test_quick_mode_uses_the_small_model_builder(monkeypatch):
+    client, audit = client_as(monkeypatch, ["crew"])
+    monkeypatch.setattr(main, "quick_build", lambda request: BuildResult(config=None, questions=[], errors=["quick"]))
+    try:
+        assert client.post("/builds", json={"request": "x", "mode": "quick"}).json()["errors"] == ["quick"]
+        assert client.post("/builds", json={"request": "x"}).json()["errors"] == []      # the old way is the default
+        assert client.post("/builds", json={"request": "x", "mode": "other"}).status_code == 422
+    finally:
+        main.app.dependency_overrides.clear()
+    assert [a.payload["mode"] for a in audit] == ["quick", "detailed"]
+
+
 def test_crew_can_build(monkeypatch):
     client, audit = client_as(monkeypatch, ["crew"])       # anyone on board can build (2026-12-18)
     try:

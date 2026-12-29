@@ -18,6 +18,8 @@ activities:
     source: "IMO resolution MSC.581(110), Revised Recommendations for Entering Enclosed Spaces Aboard Ships"
     terms: [enclosed space, confined space, tank entry, enter a tank, entering a tank,
             void space, permit to enter, entry permit]
+    # A person going into a space, in everyday words: "someone goes into the ballast tank"
+    people_enter: [tank, void, cofferdam, cargo hold, chain locker, duct keel, pump room, double bottom]
 
   - id: atmosphere_testing
     source: "IMO resolution MSC.581(110), annex para 7.4 (atmosphere testing before entry)"

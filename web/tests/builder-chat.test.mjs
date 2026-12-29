@@ -63,7 +63,7 @@ test('asks questions, sends the answers back, then saves the draft', async () =>
 
   const builds = calls.filter(c => c.path === '/builds')
   assert.equal(builds.length, 2)
-  assert.deepEqual(builds[0].body, {request:'Help engineers do engine room rounds', answers:{}})
+  assert.deepEqual(builds[0].body, {request:'Help engineers do engine room rounds', answers:{}, mode:'quick'})
   assert.deepEqual(builds[1].body.answers, {who_uses_it:'Engine crew',
     checklist_items:'Not sure. Choose a sensible default.'})
   assert.equal(builds[1].body.request, 'Help engineers do engine room rounds')
@@ -95,6 +95,28 @@ test('a draft that uses an unapproved rule set cannot be saved', async () => {
   await page.getByRole('button', {name:'Send'}).click()
   await page.getByText(/must be approved before agents can use it/).waitFor()
   assert.equal(await page.getByRole('button', {name:/Review and save/}).count(), 0)
+  await page.close()
+})
+
+test('the detailed way is still there, and checklist items can be corrected before saving', async () => {
+  const made = {...draft, steps:[{id:'checks',block:'checklist',next:null,settings:{title:'Gangway',
+    items:[{id:'rails',text:'Rails are intact'},{id:'doors',text:'Gangway doors are locked'}]}}]}
+  const {page, calls} = await signedIn(() => ({config:made, questions:[], errors:[]}))
+  await page.getByLabel('What should the agent do?').fill('Gangway check')
+  await page.getByRole('radio', {name:/Detailed/}).check()
+  await page.getByRole('button', {name:'Send'}).click()
+  await page.getByText(/The AI wrote these items/).waitFor()
+  await page.getByText('Gangway doors are locked').waitFor()
+  assert.equal(calls.find(c => c.path === '/builds').body.mode, 'detailed')
+  await page.getByRole('button', {name:/Review and save/}).click()
+  await page.getByRole('button', {name:'Remove item 2'}).click()
+  await page.getByRole('button', {name:'Add an item'}).click()
+  assert.equal(await page.getByRole('button', {name:'Save agent'}).isDisabled(), true)
+  await page.getByLabel('Item 2', {exact:true}).fill('Net is rigged')
+  await page.getByRole('button', {name:'Save agent'}).click()
+  await page.getByRole('heading', {name:'Agents', exact:true}).waitFor()
+  const saved = calls.find(c => c.path === '/agents' && c.method === 'POST')
+  assert.deepEqual(saved.body.steps[0].settings.items, [{id:'rails',text:'Rails are intact'},{id:'item_2',text:'Net is rigged'}])
   await page.close()
 })
 

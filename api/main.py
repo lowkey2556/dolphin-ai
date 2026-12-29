@@ -4,6 +4,7 @@ import os
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
@@ -13,6 +14,7 @@ from pydantic import BaseModel
 from api.deps import current_user, require_roles
 from blocks.registry import list_blocks
 from builder.build import _allow_drafts, build_agent, stated_limits
+from builder.quick import quick_build
 from blocks.validate import validate_config
 from contracts.models import AgentConfig, AuditEvent, BlockSpec, BuildResult, RuleSetSpec, SearchResult
 from runtime.runner import GraphRuntime
@@ -410,16 +412,17 @@ def send_event(run_id: str, event: dict, request: Request, user: User = Depends(
 class BuildRequest(BaseModel):
     request: str
     answers: dict[str, str] | None = None
+    mode: Literal["quick", "detailed"] = "detailed"   # quick: small model, simple agents
 
 
 @app.post("/builds", response_model=BuildResult)
 def build(body: BuildRequest, user: User = Depends(current_user)) -> BuildResult:
     """Draft an agent from a request. Nothing is saved; every build is audited."""
-    result = build_agent(body.request, body.answers)
+    result = quick_build(body.request) if body.mode == "quick" else build_agent(body.request, body.answers)
     cfg = result.config
     write_audit(AuditEvent(
         action="build", user_id=str(user.id), agent_id=cfg.id if cfg else "(none)", step="build",
-        payload={"request": body.request, "answers": body.answers or {},
+        payload={"request": body.request, "mode": body.mode, "answers": body.answers or {},
                  "questions": [q.id for q in result.questions], "errors": result.errors,
                  "risk_tier": cfg.risk_tier if cfg else None},
         at=datetime.now(timezone.utc)))

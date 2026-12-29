@@ -3,6 +3,31 @@ import {ApiError, SessionEnded, isSenior, request, type RecordView, type Session
 import {Icon} from './icons'
 import {label, sentence} from './Run'
 
+type Item = {id:string, text:string}
+const itemsOf = (json:string):Item[] | null => {
+  try { const v = JSON.parse(json).items; return Array.isArray(v) && v.every(i=>i && typeof i.text==='string') ? v : null }
+  catch { return null }
+}
+
+/** Checklist items as plain text boxes. It edits the same settings JSON that is saved. */
+function Items({json,change,disabled}:{json:string,change:(json:string)=>void,disabled:boolean}){
+  const items = itemsOf(json)
+  if(!items) return null
+  const put = (next:Item[]) => change(JSON.stringify({...JSON.parse(json),items:next},null,2))
+  function add(){
+    let n = items!.length+1
+    while(items!.some(i=>i.id==='item_'+n)) n++
+    put([...items!,{id:'item_'+n,text:''}])
+  }
+  return <div className="items-edit">
+    {items.map((it,i)=><div key={it.id}><input aria-label={'Item '+(i+1)} disabled={disabled} value={it.text} autoFocus={it.text===''}
+        onChange={e=>put(items.map(x=>x.id===it.id?{...x,text:e.target.value}:x))}/>
+      <button type="button" className="quiet" disabled={disabled||items.length===1} aria-label={'Remove item '+(i+1)}
+        onClick={()=>put(items.filter(x=>x.id!==it.id))}>Remove</button></div>)}
+    <button type="button" className="quiet" disabled={disabled} onClick={add}><Icon name="plus" size={14}/> Add an item</button>
+  </div>
+}
+
 /** An agent's details: name, purpose, steps (editable), approval when the company setting asks for it. */
 export function Editor({record,user,back,reload,start,ended}:{record:RecordView,user:Session,back:()=>void,
   reload:()=>void,start:(id:string)=>void,ended:(reason:string)=>void}){
@@ -13,6 +38,9 @@ export function Editor({record,user,back,reload,start,ended}:{record:RecordView,
   const [error,fail] = useState('')
   const [busy,saving] = useState(false)
   const [stale,outdated] = useState(false)
+  // text boxes for ordinary checklists; safety-critical ones stay as they were, so no check goes with one click
+  const plain = (i:number) => config.risk_tier==='low' && config.steps[i].block==='checklist' && itemsOf(settings[i])!==null
+  const blank = settings.some((s,i)=>plain(i) && itemsOf(s)!.some(it=>!it.text.trim()))
   async function save(){
     saving(true); fail('')
     try {
@@ -59,14 +87,15 @@ export function Editor({record,user,back,reload,start,ended}:{record:RecordView,
         <button disabled={busy} className="danger" value="reject">Send back</button></div>
     </form>}
     <h3>Workflow ({config.steps.length} steps)</h3>
-    {config.steps.map((s,i)=><details key={s.id} className="step-detail">
+    {config.steps.map((s,i)=><details key={s.id} className="step-detail" open={plain(i) && version===0}>
       <summary><span className="num">{i+1}</span> {sentence(s.id)} <small>{label(s.block)}</small></summary>
-      <label>Settings (JSON)<textarea spellCheck={false} disabled={busy} value={settings[i]}
-        onChange={e=>edit(settings.map((v,j)=>i===j?e.target.value:v))}/></label>
+      {plain(i) ? <Items json={settings[i]} disabled={busy} change={v=>edit(settings.map((old,j)=>i===j?v:old))}/>
+        : <label>Settings (JSON)<textarea spellCheck={false} disabled={busy} value={settings[i]}
+          onChange={e=>edit(settings.map((v,j)=>i===j?e.target.value:v))}/></label>}
       {s.wait!=null && <pre>{JSON.stringify(s.wait,null,2)}</pre>}
       <small>{!s.next?'End of workflow':typeof s.next==='string'?'Next → '+s.next:'Pass → '+s.next.pass+' · Fail → '+s.next.fail}</small>
     </details>)}
     {error && <p role="alert">{error}{stale && <> <button onClick={reload}>Load latest version</button></>}</p>}
-    <div className="actions end"><button className="primary" disabled={busy||!name.trim()} onClick={save}>{version ? 'Save changes' : 'Save agent'}</button></div>
+    <div className="actions end"><button className="primary" disabled={busy||!name.trim()||blank} title={blank?'Fill in or remove the empty item':undefined} onClick={save}>{version ? 'Save changes' : 'Save agent'}</button></div>
   </>
 }

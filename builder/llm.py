@@ -21,9 +21,14 @@ class LLMError(RuntimeError):
 
 
 class OllamaProvider:
-    def __init__(self, url: str | None = None, model: str | None = None, timeout_s: float = 600):
+    def __init__(self, url: str | None = None, model: str | None = None, timeout_s: float = 600,
+                 options: dict | None = None, keep_alive: str | None = None,
+                 think: bool | None = None):
         self.url = (url or os.environ.get("DOLPHIN_OLLAMA_URL") or DEFAULT_URL).rstrip("/")
         self.model = model or os.environ.get("DOLPHIN_OLLAMA_MODEL") or DEFAULT_MODEL
+        self.options = options or {}
+        self.keep_alive = keep_alive   # how long Ollama keeps the model in memory; None is its default
+        self.think = think             # False stops a reasoning model from thinking first, which is slow
         self.timeout_s = timeout_s   # CPU-only machines are slow: a 7B draft can take minutes
 
     def complete_json(self, prompt: str, schema: dict) -> dict:
@@ -32,7 +37,11 @@ class OllamaProvider:
                 # num_ctx: Ollama's default context is 4096 tokens on smaller GPUs and it trims
                 # silently. The builder prompt with its worked example is about 4000 tokens and a
                 # full draft about 2000 more, so 8192 leaves room. Qwen2.5 supports 32k.
-                "options": {"temperature": 0, "num_ctx": NUM_CTX}}
+                "options": {"temperature": 0, "num_ctx": NUM_CTX, **self.options}}
+        if self.keep_alive:
+            body["keep_alive"] = self.keep_alive
+        if self.think is not None:
+            body["think"] = self.think
         req = urllib.request.Request(f"{self.url}/api/chat", data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"}, method="POST")
         try:
