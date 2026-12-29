@@ -12,6 +12,7 @@ If the embedding model or index is unavailable, it runs keyword-only, so
 search keeps working offline with no models.
 """
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -27,6 +28,18 @@ RERANK_TOP = 20
 QUOTE_CHARS = 300
 CONTEXT_CHARS = 1200
 
+# Everyday crew words, and the word the procedures use for the same thing.
+# Without this, "should the fans run during testing?" scores below min_relevance
+# although SMS-ESE-03 3.2 (stop ventilation before testing) answers it.
+CREW_WORDS = [(re.compile(r"\b(?:fans?|blowers?)\b", re.IGNORECASE), "ventilation")]
+
+
+def procedure_words(query: str) -> str:
+    """The question in the procedures' own words, for searching only."""
+    for pattern, word in CREW_WORDS:
+        query = pattern.sub(word, query)
+    return re.sub(r"\bventilation ventilation\b", "ventilation", query, flags=re.IGNORECASE)
+
 
 @dataclass(frozen=True)
 class SearchConfig:
@@ -39,8 +52,15 @@ class SearchConfig:
     # Dev set, 2026-12-22: 19 of 20 questions reach 0.0044 or more in their own
     # manual; asked of the other manual, most stay below 0.003. It is one test for
     # the whole question, not per line: a right line can score low in crew wording
-    # ("fans" for "ventilation" scores 0.002) and must not be hidden.
+    # and must not be hidden. Words known to do that belong in CREW_WORDS.
     min_relevance: float = 0.003
+    # search_preferring: other documents replace the preferred ones only when their
+    # best line scores this many times better. Dev set plus 7 questions answered in
+    # the other manual, 2026-12-24: 32 or more when the other manual is right, under
+    # 7 when the preferred one is. They must also reach min_relevance_elsewhere, so
+    # an unrelated question does not pick up a stray line from another manual.
+    elsewhere_factor: float = 10.0
+    min_relevance_elsewhere: float = 0.01
 
 
 @dataclass
@@ -129,16 +149,38 @@ class Searcher:
         order = sorted(range(len(c.ids)), key=lambda i: (-final[i], i))
         return [c.ids[i] for i in order], {c.ids[i]: final[i] for i in order}
 
+    def scored(self, query: str, tags: list[str]) -> tuple[Candidates, list[float], float]:
+        """Candidates, their raw reranker scores, and the best of those (0 when none)."""
+        query = procedure_words(query)
+        c = self.candidates(query, tags)
+        if not c.ids:
+            return c, [], 0.0
+        reranker = self._reranker or default_reranker()
+        scores = reranker.score(query, [self.passage(c, i) for i in c.ids])
+        return c, scores, max(scores)
+
     def search(self, query: str, tags: list[str], k: int = 5) -> list[SearchResult]:
         if not query.strip():
             return []
-        c = self.candidates(query, tags)
-        if not c.ids:
-            return []
-        reranker = self._reranker or default_reranker()
-        scores = reranker.score(query, [self.passage(c, i) for i in c.ids])
-        if max(scores) < self.config.min_relevance:     # raw scores: the blended ones are only relative
-            return []
+        c, scores, best = self.scored(query, tags)
+        # raw scores: the blended ones are only relative
+        return self.results(c, scores, k) if c.ids and best >= self.config.min_relevance else []
+
+    def search_preferring(self, query: str, prefer: list[str], k: int = 5) -> list[SearchResult]:
+        """Search the documents with these tags; use all documents instead only when
+        another one is clearly the better match."""
+        if not prefer or not query.strip():
+            return self.search(query, [], k)
+        cfg = self.config
+        c, scores, best = self.scored(query, prefer)
+        needed = max(best * cfg.elsewhere_factor, cfg.min_relevance_elsewhere)
+        if needed <= 1.0:                               # scores go up to 1, so it can still be beaten
+            wide, wide_scores, wide_best = self.scored(query, [])
+            if wide.ids and wide_best >= needed:
+                return self.results(wide, wide_scores, k)
+        return self.results(c, scores, k) if c.ids and best >= cfg.min_relevance else []
+
+    def results(self, c: Candidates, scores: list[float], k: int) -> list[SearchResult]:
         ordered, final = self.rank(c, scores)
         results = []
         for cid in ordered[:k]:
@@ -163,6 +205,10 @@ def _searcher() -> Searcher:
 
 def search(query: str, tags: list[str], k: int = 5) -> list[SearchResult]:
     return _searcher().search(query, tags, k)
+
+
+def search_preferring(query: str, prefer: list[str], k: int = 5) -> list[SearchResult]:
+    return _searcher().search_preferring(query, prefer, k)
 
 
 def warm_up() -> None:

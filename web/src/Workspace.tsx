@@ -348,7 +348,7 @@ const exampleFor = (tags:string[]) => tags.includes('gas_testing') ? 'e.g. Shoul
 
 function AskDolphin({agent,token,ended}:{agent:Agent,token:string,ended:(r:string)=>void}){
   const [q,setQ] = useState('')
-  const [found,set] = useState<{answers:Answer[], elsewhere:boolean}>()
+  const [found,set] = useState<{answers:Answer[], own?:Set<string>}>()
   const [busy,working] = useState(false)
   const [error,failed] = useState('')
   async function ask(e:React.FormEvent){
@@ -356,11 +356,12 @@ function AskDolphin({agent,token,ended}:{agent:Agent,token:string,ended:(r:strin
     if(!q.trim()) return
     working(true)
     try {
-      const tags = agent.knowledge_tags.map(t=>'&tags='+encodeURIComponent(t)).join('')
-      const search = (within:string) => request<Answer[]>('/search?k=3&q='+encodeURIComponent(q)+within,token)
-      const own = await search(tags)
-      // Nothing in this agent's documents: look in the ship's other procedures, and say so.
-      set(own.length || !tags ? {answers:own, elsewhere:false} : {answers:await search(''), elsewhere:true})
+      // This agent's own documents come first; the server looks in the ship's other procedures
+      // when one of them is clearly a better match. Those lines are marked.
+      const tagged = (name:string) => agent.knowledge_tags.map(t=>'&'+name+'='+encodeURIComponent(t)).join('')
+      const [answers,docs] = await Promise.all([request<Answer[]>('/search?k=3&q='+encodeURIComponent(q)+tagged('prefer'),token),
+        agent.knowledge_tags.length ? request<DocInfo[]>('/documents?'+tagged('tags').slice(1),token) : undefined])
+      set({answers, own:docs && new Set(docs.map(d=>d.doc_id))})
       failed('')
     } catch(err){ if(err instanceof SessionEnded) ended(err.message); else { set(undefined); failed('The search did not work. Try again.') } }
     finally { working(false) }
@@ -372,8 +373,8 @@ function AskDolphin({agent,token,ended}:{agent:Agent,token:string,ended:(r:strin
       <button className="primary" disabled={busy} aria-label="Ask"><Icon name="send" size={16}/></button></form>
     {busy && <p className="muted">Searching the manuals…</p>}
     {error && !busy && <p role="alert">{error}</p>}
-    {found?.elsewhere && !busy && found.answers.length>0 && <p className="ask-note"><b>Found in another procedure.</b> This agent's own documents don't answer that.</p>}
-    {found && !busy && (found.answers.length ? found.answers.map((a,i)=><blockquote key={i}>{a.text.slice(0,260)}{a.text.length>260?'…':''}
+    {found && !busy && (found.answers.length ? found.answers.map((a,i)=><blockquote key={i}>
+      {found.own && !found.own.has(a.citation.doc_id) && <p className="ask-note"><b>From another procedure</b></p>}{a.text.slice(0,260)}{a.text.length>260?'…':''}
       <Cite c={a.citation} token={token}/></blockquote>)
       : <p className="muted">No approved document answers this. Ask a responsible officer.</p>)}
   </div>

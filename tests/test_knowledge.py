@@ -12,7 +12,7 @@ from knowledge.ingest import ingest
 from knowledge.models import (RERANK_BATCH, CrossEncoderReranker, HashEmbedder, IdentityReranker,
                               load_local_first)
 from knowledge.parse import parse_pdf
-from knowledge.search import Searcher
+from knowledge.search import Searcher, procedure_words
 from records.db import connect
 
 SAMPLES = sorted((Path(__file__).parents[1] / "docs" / "samples").glob("*.pdf"))
@@ -119,6 +119,50 @@ def test_question_the_documents_do_not_cover_returns_nothing(ingested):
     found = s.search(question, [], k=3)                             # all manuals: the relevant line first
     assert "stop ventilation" in found[0].text.lower()
     assert len(found) == 3                                          # low-scoring lines are still shown with it
+
+
+def test_crew_words_are_searched_as_the_procedures_say_them(ingested):
+    path, _ = ingested
+    asked = []
+
+    class Listening(WordReranker):
+        def score(self, query, passages):
+            asked.append(query)
+            return super().score(query, passages)
+
+    s = Searcher(embedder=HashEmbedder(), reranker=Listening("stop ventilation"), index_path=path)
+    found = s.search("Should the Fans run during testing?", ["gas_testing"], k=3)
+    assert asked == ["Should the ventilation run during testing?"]
+    assert found[0].citation.section == "3.2"
+    assert procedure_words("can the ventilation fans stay on?") == "can the ventilation stay on?"
+    assert procedure_words("is the fanbelt worn?") == "is the fanbelt worn?"      # whole words only
+
+
+class ManualReranker:
+    """Fixed best score per manual, told apart by a phrase only that manual has."""
+
+    def __init__(self, enclosed, engine):
+        self.enclosed, self.engine = enclosed, engine
+
+    def score(self, query, passages):
+        return [self.engine if "engine room inspection rounds" in p.lower() else self.enclosed for p in passages]
+
+
+@pytest.mark.parametrize("own, other, from_other", [
+    (0.004, 0.99, True),       # weak line here, right one in the other manual
+    (0.0001, 0.02, True),      # nothing here
+    (0.004, 0.03, False),      # other manual only a little better: stay
+    (0.7, 0.99, False),        # good answer here
+    (0.0001, 0.005, None),     # unrelated to both: nothing
+])
+def test_own_documents_first_unless_another_is_clearly_better(ingested, own, other, from_other):
+    path, _ = ingested
+    s = Searcher(embedder=HashEmbedder(), reranker=ManualReranker(own, other), index_path=path)
+    found = s.search_preferring("engine room rounds protective equipment", ["enclosed_space"], k=1)
+    if from_other is None:
+        assert found == []
+    else:
+        assert (found[0].citation.doc_id == "SMS-ER-01") is from_other
 
 
 def test_empty_query_returns_nothing(ingested):
