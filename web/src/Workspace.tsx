@@ -342,27 +342,41 @@ function History({agent,runs,open,start}:{agent:Agent,runs:RunItem[],open:(id:st
 
 export const pillFor = (status:string) => status==='finished'||status==='published' ? 'ok' : status==='stopped' ? 'bad' : 'warn'
 
+type Answer = {text:string, citation:Citation}
+
+// An example this agent's own documents can answer; an agent on another topic gets no example.
+const exampleFor = (tags:string[]) => tags.includes('gas_testing') ? 'e.g. Should the fans run during gas testing?'
+  : tags.includes('engine_room') ? 'e.g. What PPE do I need for engine room rounds?' : 'Type your question'
+
 function AskDolphin({agent,token,ended}:{agent:Agent,token:string,ended:(r:string)=>void}){
   const [q,setQ] = useState('')
-  const [answers,set] = useState<{text:string,citation:Citation}[]>()
+  const [found,set] = useState<{answers:Answer[], own?:Set<string>}>()
   const [busy,working] = useState(false)
+  const [error,failed] = useState('')
   async function ask(e:React.FormEvent){
     e.preventDefault()
     if(!q.trim()) return
     working(true)
     try {
-      const tags = agent.knowledge_tags.map(t=>'&tags='+encodeURIComponent(t)).join('')
-      set(await request('/search?k=3&q='+encodeURIComponent(q)+tags,token))
-    } catch(err){ if(err instanceof SessionEnded) ended(err.message); else set([]) }
+      // This agent's own documents come first; the server looks in the ship's other procedures
+      // when one of them is clearly a better match. Those lines are marked.
+      const tagged = (name:string) => agent.knowledge_tags.map(t=>'&'+name+'='+encodeURIComponent(t)).join('')
+      const [answers,docs] = await Promise.all([request<Answer[]>('/search?k=3&q='+encodeURIComponent(q)+tagged('prefer'),token),
+        agent.knowledge_tags.length ? request<DocInfo[]>('/documents?'+tagged('tags').slice(1),token) : undefined])
+      set({answers, own:docs && new Set(docs.map(d=>d.doc_id))})
+      failed('')
+    } catch(err){ if(err instanceof SessionEnded) ended(err.message); else { set(undefined); failed('The search did not work. Try again.') } }
     finally { working(false) }
   }
   return <div className="card pad ask">
     <h3><span className="agent-icon small hue-chat"><Icon name="chat" size={16}/></span> Ask Dolphin</h3>
     <p className="muted">Ask about any step: its purpose, how to do it, or what the procedure says.</p>
-    <form onSubmit={ask} className="ask-form"><input value={q} onChange={e=>setQ(e.target.value)} placeholder="e.g. Should the fans run during gas testing?"/>
+    <form onSubmit={ask} className="ask-form"><input value={q} onChange={e=>setQ(e.target.value)} placeholder={exampleFor(agent.knowledge_tags)}/>
       <button className="primary" disabled={busy} aria-label="Ask"><Icon name="send" size={16}/></button></form>
     {busy && <p className="muted">Searching the manuals…</p>}
-    {answers && !busy && (answers.length ? answers.map((a,i)=><blockquote key={i}>{a.text.slice(0,260)}{a.text.length>260?'…':''}
+    {error && !busy && <p role="alert">{error}</p>}
+    {found && !busy && (found.answers.length ? found.answers.map((a,i)=><blockquote key={i}>
+      {found.own && !found.own.has(a.citation.doc_id) && <p className="ask-note"><b>From another procedure</b></p>}{a.text.slice(0,260)}{a.text.length>260?'…':''}
       <Cite c={a.citation} token={token}/></blockquote>)
       : <p className="muted">No approved document answers this. Ask a responsible officer.</p>)}
   </div>
