@@ -33,6 +33,8 @@ CONTEXT_CHARS = 1200
 # although SMS-ESE-03 3.2 (stop ventilation before testing) answers it.
 CREW_WORDS = [(re.compile(r"\b(?:fans?|blowers?)\b", re.IGNORECASE), "ventilation")]
 
+CHECK = re.compile(r"\b(?:check|test|inspect)\b", re.IGNORECASE)
+
 
 def procedure_words(query: str) -> str:
     """The question in the procedures' own words, for searching only."""
@@ -54,6 +56,9 @@ class SearchConfig:
     # the whole question, not per line: a right line can score low in crew wording
     # and must not be hidden. Words known to do that belong in CREW_WORDS.
     min_relevance: float = 0.003
+    # checks: a manual covers a job only from this score. 2026-12-29: engine room jobs
+    # scored 0.14 or more, jobs no manual covers (galley, lifeboat, gangway) 0.023 or less.
+    min_relevance_checks: float = 0.05
     # search_preferring: other documents replace the preferred ones only when their
     # best line scores this many times better. Dev set plus 7 questions answered in
     # the other manual, 2026-12-24: 32 or more when the other manual is right, under
@@ -211,17 +216,31 @@ def procedure(query: str, tags: list[str]) -> list[SearchResult]:
     """The section that best matches, whole and in document order, as steps to follow.
     A list of separate best matches would mix lines from different procedures."""
     best = search(query, tags, 1)
-    if not best:
-        return []
-    c = best[0].citation
+    return _section(best[0]) if best else []
+
+
+def _section(best: SearchResult) -> list[SearchResult]:
+    c = best.citation
     with connect() as conn:
         rows = conn.execute(
             "SELECT doc_id, section, page, text FROM chunks WHERE doc_id = %(d)s AND heading = "
             "(SELECT heading FROM chunks WHERE doc_id = %(d)s AND section = %(s)s ORDER BY id LIMIT 1) ORDER BY id",
             {"d": c.doc_id, "s": c.section}).fetchall()
-    return [SearchResult(text=r["text"], score=best[0].score,
+    return [SearchResult(text=r["text"], score=best.score,
                          citation=Citation(doc_id=r["doc_id"], section=r["section"], page=r["page"],
                                            quote=r["text"][:QUOTE_CHARS])) for r in rows]
+
+
+def checks(job: str) -> list[SearchResult]:
+    """The section of an approved manual that lists the checks for this job, line by line.
+    Nothing when no manual covers it. Of the best matches' sections, the one with most checks wins:
+    "inspection for the junior engineer" also matches the section on who may do rounds."""
+    s = _searcher()
+    c, scores, best = s.scored(job, [])
+    if not c.ids or best < s.config.min_relevance_checks:
+        return []
+    sections = [_section(r) for r in s.results(c, scores, 10)]
+    return max(sections, key=lambda lines: sum(bool(CHECK.search(r.text)) for r in lines))
 
 
 def search_preferring(query: str, prefer: list[str], k: int = 5) -> list[SearchResult]:

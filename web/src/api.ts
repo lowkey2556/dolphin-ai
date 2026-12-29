@@ -1,5 +1,6 @@
 export type Session = {access_token:string, roles:string[], username:string}
-export type Summary = {id:string, name:string, status:string, version:number, risk_tier:string}
+export type Summary = {id:string, name:string, status:string, version:number, risk_tier:string,
+  made_at?:string | null, generated?:boolean}
 export type Step = {id:string, block:string, settings:Record<string,unknown>, next:string | null | {pass:string, fail:string}, wait?:unknown}
 export type Agent = Omit<Summary,'version'> & {
   purpose:string, roles_allowed:string[], knowledge_tags:string[], rule_sets:string[], steps:Step[]
@@ -52,11 +53,12 @@ export function example():RecordView {
 }
 
 export type Citation = {doc_id:string, section:string, page:number | null, quote:string}
+export const source = (c:Citation) => c.doc_id+' §'+c.section+(c.page ? ', page '+c.page : '')
 export type Passage = {text:string, score:number, citation:Citation}
 export type HistoryEntry = {step:string, block:string, outcome:string, message:string, citations:Citation[], at?:string}
 export type Field = {name:string, label:string, type:string, unit?:string, choices?:string[], required?:boolean}
 export type Prompt = {kind?:'input'|'wait', step?:string, block?:string, for_event?:string, timeout_min?:number | null,
-  fields?:Field[], errors?:string[], title?:string, items?:{id:string,text:string,required?:boolean}[],
+  fields?:Field[], errors?:string[], title?:string, items?:{id:string,text:string,required?:boolean,citation?:Citation}[],
   questions?:{text:string,choices:string[]}[], steps?:Passage[], subject?:string, approver_roles?:string[], shown?:Record<string,unknown>}
 export type RunView = {run_id:string, agent_id:string, status:string, current_step:string | null, message:string,
   prompt:Prompt, history:HistoryEntry[], outputs:Record<string,any>, yours:boolean, agent_name:string}

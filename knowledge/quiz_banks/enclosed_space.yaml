@@ -11,7 +11,7 @@ questions:
     explanation: Validity is set by the risk assessment and is never longer than eight hours.
     citation: {doc_id: SMS-ESE-02, section: "1.2", page: 1, quote: "it must never be longer than eight hours"}
   - text: Should ventilation run while the pre-entry gas test is taken?
-    choices: [Yes, at full power, No; stop it and let conditions settle, It does not matter, Only natural ventilation]
+    choices: ["Yes, at full power", No; stop it and let conditions settle, It does not matter, Only natural ventilation]
     answer_index: 1
     explanation: Stop ventilation and let conditions settle so readings are accurate.
     citation: {doc_id: SMS-ESE-03, section: "3.2", page: 1, quote: "Stop ventilation and let conditions settle before testing"}

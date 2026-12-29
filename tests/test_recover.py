@@ -96,3 +96,19 @@ def test_sample_documents_answer_each_step(db, tmp_path, monkeypatch, step, sect
     assert section in hits and len({doc for doc, _ in hits}) == 1
     assert hits == sorted(hits, key=lambda h: [int(n) for n in h[1].split(".")])
     assert search_module.procedure("lifeboat defect", ["lifeboat"]) == []
+
+
+def test_checklist_items_come_from_the_section_that_lists_the_checks(db, tmp_path, monkeypatch):
+    index = tmp_path / "chunks.faiss"
+    ingest(sorted((ROOT / "docs" / "samples").glob("*.pdf")), embedder=HashEmbedder(), index_path=index)
+
+    class Scores:                       # the real reranker's best score for a job a manual covers, and one it doesn't
+        name, best = "fake", 0.8
+
+        def score(self, query, passages):
+            return [self.best / (i + 1) for i in range(len(passages))]
+    monkeypatch.setattr(search_module, "_default", search_module.Searcher(HashEmbedder(), Scores(), index))
+    lines = [r.citation.section for r in search_module.checks("Engine room inspection rounds check")]
+    assert {"4.1", "4.8"} <= set(lines) and all(s.startswith("4") for s in lines)
+    Scores.best = 0.02
+    assert search_module.checks("Weekly lifeboat inspection") == []

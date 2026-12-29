@@ -205,7 +205,7 @@ function RunPanel({runId,agent,icon,user,ended,again,changed,handle}:{handle:Rea
         <li>Follow the company's procedure for this job; Dolphin quotes it where it helps.</li>
         {agent.rule_sets.length>0 && <li>Limits come only from the approved rule sets: {agent.rule_sets.join(', ')}. Nobody types a limit.</li>}
         {agent.steps.some(s=>s.block==='approval') && <li>Approvals go to the officer named in company policy and need their PIN.</li>}
-        <li>If something is not OK, say so. {agent.steps.some(s=>s.block==='recover') ? 'You can follow the procedure to put it right, or refer it to an officer.' : 'The agent alerts the right person.'}{agent.steps.some(s=>s.id==='gas_alert') && ' A failed gas test always alerts an officer.'}</li></ul></div>
+        <li>If something is not OK, say so. {agent.steps.some(s=>s.block==='recover') ? 'You can follow the procedure to put it right, or refer it to an officer.' : agent.steps.some(s=>s.block==='escalate') ? 'The agent alerts the right person.' : 'Tell the responsible officer and write it down.'}{agent.steps.some(s=>s.id==='gas_alert') && ' A failed gas test always alerts an officer.'}</li></ul></div>
       <div className="card pad"><h3><Icon name="doc"/> Documents to be Generated</h3>
         {agent.steps.filter(s=>s.block==='template').map(s=><div key={s.id} className="doc-row"><Icon name="doc"/>
           {title(String(s.settings.template_id))}</div>)}

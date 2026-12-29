@@ -153,7 +153,7 @@ The builder drafts agents with a local model through [Ollama](https://ollama.com
 
 Two ways to build, chosen on the **Build an agent** screen:
 
-- **Fast** ([`builder/quick.py`](builder/quick.py)): a 2B model picks the kind of job and writes the checklist items; Python builds the steps. One to two minutes on a laptop without a GPU while the app is running. Entering a tank or another enclosed space always gets a copy of the reviewed entry agent, other dangerous work is refused, and quizzes use only the approved question banks.
+- **Fast** ([`builder/quick.py`](builder/quick.py)): a 2B model picks the kind of job and plans the checklist; Python builds the steps. When an approved manual covers the job, the items are its own lines with the page; otherwise the model writes them. "Alert the officer" in the request adds a real alert. One to two minutes on a laptop without a GPU while the app is running. Entering a tank or another enclosed space always gets a copy of the reviewed entry agent, other dangerous work is refused, and quizzes use only the approved question banks.
 - **Detailed** ([`builder/build.py`](builder/build.py)): a 7B model writes every step. Needs a GPU to be practical.
 
 ```bash

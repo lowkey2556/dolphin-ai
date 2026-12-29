@@ -118,6 +118,7 @@ function useLoad<T>(load:()=>Promise<T>, ended:(r:string)=>void){
   return {data,error,reload:run}
 }
 
+const madeOn = (iso:string) => new Date(iso).toLocaleString([], {day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'})
 const when = (iso?:string | null) => iso ? new Date(iso).toLocaleString([], {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}) : ''
 
 function Home({user,open,build,draft,ended}:{user:Session,open:(id:string,mode?:Mode)=>void,build:()=>void,
@@ -153,7 +154,9 @@ function Home({user,open,build,draft,ended}:{user:Session,open:(id:string,mode?:
             return <button key={a.id} className="agent-tile" onClick={()=>open(a.id)}>
               <span className={"agent-icon hue-"+icon}><Icon name={icon} size={24}/></span>
               <b>{a.name}</b><p>{purposes[a.id] ?? ''}</p>
-              <span className="tile-foot">{a.risk_tier==='safety_critical' && <span className="pill warn">Safety critical</span>}
+              {a.made_at && <small className="made">Made {madeOn(a.made_at)}</small>}
+              <span className="tile-foot">{a.generated && <span className="pill made-tag">Generated</span>}
+                {a.risk_tier==='safety_critical' && <span className="pill warn">Safety critical</span>}
                 {a.status!=='published' && <span className={'pill '+pillFor(a.status)}>{label(a.status)}</span>}</span>
             </button>})}
           <button className="agent-tile add" onClick={()=>draft(example())}><span className="agent-icon hue-quiz"><Icon name="quiz" size={24}/></span>

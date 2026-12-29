@@ -135,6 +135,7 @@ def test_quiz_bank_citations_quote_the_real_document(bank):
     samples = Path(__file__).parents[1] / "docs" / "samples"
     docs = {d.doc_id: d for d in (parse_pdf(p) for p in samples.glob("*.pdf"))}
     for q in yaml.safe_load(bank.read_text(encoding="utf-8"))["questions"]:
+        assert len(q["choices"]) == 4, q["text"]           # an unquoted comma splits an answer in two
         c = q["citation"]
         chunk = next(ch for ch in docs[c["doc_id"]].chunks if ch.section == c["section"])
         assert c["quote"] in chunk.text, (c, chunk.text)

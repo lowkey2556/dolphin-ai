@@ -1,9 +1,9 @@
 import {useState} from 'react'
-import {ApiError, SessionEnded, isSenior, request, type RecordView, type Session} from './api'
+import {ApiError, SessionEnded, isSenior, request, source, type Citation, type RecordView, type Session} from './api'
 import {Icon} from './icons'
 import {label, sentence} from './Run'
 
-type Item = {id:string, text:string}
+type Item = {id:string, text:string, citation?:Citation}
 const itemsOf = (json:string):Item[] | null => {
   try { const v = JSON.parse(json).items; return Array.isArray(v) && v.every(i=>i && typeof i.text==='string') ? v : null }
   catch { return null }
@@ -21,7 +21,8 @@ function Items({json,change,disabled}:{json:string,change:(json:string)=>void,di
   }
   return <div className="items-edit">
     {items.map((it,i)=><div key={it.id}><input aria-label={'Item '+(i+1)} disabled={disabled} value={it.text} autoFocus={it.text===''}
-        onChange={e=>put(items.map(x=>x.id===it.id?{...x,text:e.target.value}:x))}/>
+        onChange={e=>put(items.map(x=>x.id===it.id?{id:x.id,text:e.target.value}:x))}/>{/* a changed line is no longer the manual's own: its source goes */}
+      {it.citation && <small className="from">{source(it.citation)}</small>}
       <button type="button" className="quiet" disabled={disabled||items.length===1} aria-label={'Remove item '+(i+1)}
         onClick={()=>put(items.filter(x=>x.id!==it.id))}>Remove</button></div>)}
     <button type="button" className="quiet" disabled={disabled} onClick={add}><Icon name="plus" size={14}/> Add an item</button>
@@ -38,8 +39,8 @@ export function Editor({record,user,back,reload,start,ended}:{record:RecordView,
   const [error,fail] = useState('')
   const [busy,saving] = useState(false)
   const [stale,outdated] = useState(false)
-  // text boxes for ordinary checklists; safety-critical ones stay as they were, so no check goes with one click
-  const plain = (i:number) => config.risk_tier==='low' && config.steps[i].block==='checklist' && itemsOf(settings[i])!==null
+  // text boxes for new drafts and ordinary checklists; a saved safety-critical one stays as it was, so no check goes with one click
+  const plain = (i:number) => (config.risk_tier==='low' || version===0) && !config.rule_sets.length && config.steps[i].block==='checklist' && itemsOf(settings[i])!==null
   const blank = settings.some((s,i)=>plain(i) && itemsOf(s)!.some(it=>!it.text.trim()))
   async function save(){
     saving(true); fail('')

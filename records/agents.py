@@ -39,10 +39,17 @@ def get_agent(agent_id: str, conn=None, for_update: bool = False) -> dict | None
 
 
 def list_agents() -> list[dict]:
+    """made_at is when someone saved it in the app; generated says the builder drafted it. Both come
+    from the audit log, which nobody can edit. Ready-made agents have neither."""
     with connect() as conn:
         return conn.execute(
-            "SELECT id, config->>'name' AS name, config->>'status' AS status, config->>'risk_tier' AS risk_tier,"
-            " version, edited_by, updated_at FROM agents ORDER BY id").fetchall()
+            "SELECT a.id, a.config->>'name' AS name, a.config->>'status' AS status,"
+            " a.config->>'risk_tier' AS risk_tier, a.version, a.edited_by, a.updated_at, made.at AS made_at,"
+            " EXISTS (SELECT 1 FROM audit_log b WHERE b.action = 'build' AND b.agent_id = a.id"
+            "         AND b.at <= made.at) AS generated"
+            " FROM agents a LEFT JOIN LATERAL (SELECT max(e.at) AS at FROM audit_log e WHERE e.action = 'edit'"
+            "   AND e.agent_id = a.id AND e.payload->>'created' = 'true') made ON a.edited_by <> 'demo_seed'"
+            " ORDER BY a.id").fetchall()
 
 
 def update_agent(config: AgentConfig, version: int, edited_by: str | None = None, conn=None) -> int | None:

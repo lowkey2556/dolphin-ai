@@ -204,6 +204,11 @@ def _slug(name: str) -> str:
 def assemble(draft: dict, request: str) -> AgentConfig:
     """Turn the model's draft into an AgentConfig; safety fields are set here, not by the model."""
     steps = draft["steps"]
+    for step in steps:               # a source on a checklist item is looked up, never written by a model
+        items = step.get("settings", {}).get("items") if step.get("block") == "checklist" else None
+        for item in items if isinstance(items, list) else []:
+            if isinstance(item, dict):
+                item.pop("citation", None)
     used_sets = list(dict.fromkeys(s["settings"]["rule_set"] for s in steps
                                    if s.get("block") == "rule_check" and "rule_set" in s.get("settings", {})))
     step_tags = [t for s in steps for t in s.get("settings", {}).get("tags", [])]

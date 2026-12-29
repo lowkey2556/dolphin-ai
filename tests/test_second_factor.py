@@ -1,5 +1,7 @@
 """PIN for senior roles and the approval log (needs the database)."""
 
+import re
+
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
@@ -161,7 +163,9 @@ def test_escalation_ack_needs_the_pin_and_is_logged(client):
     assert row["detail"]["to_roles"] == ["officer"] and row["device_id"] == "bridge-tablet-2"
     # the PIN is kept nowhere: not in the run, its audit rows or the log
     audit = client.get(f"/audit?run_id={rid}", headers=master).json()
-    assert PIN not in str(audit) and PIN not in str(client.get(f"/runs/{rid}", headers=master).json())
+    # hashes, ids and fractions of a second are left out: they can hold the same digits by chance
+    text = str(audit) + str(client.get(f"/runs/{rid}", headers=master).json())
+    assert PIN not in re.sub(r"[0-9a-f]{12,}|\.\d{3,}", "", text.replace(rid, ""))
     # a timeout report is not an acknowledgement: no PIN, no log row
     rid2 = start(client, token(client, "off1"), h2s=3)
     assert client.post(f"/runs/{rid2}/events", json={"timeout": True}, headers=master).status_code == 200

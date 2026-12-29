@@ -4,9 +4,10 @@ import pytest
 import yaml
 
 from blocks.validate import validate_config
-from builder.build import EXAMPLE_CONFIG
+from builder.build import EXAMPLE_CONFIG, assemble
 from builder.llm import FakeProvider, LLMError
 from builder.quick import quick_build
+from contracts.models import Citation, SearchResult
 from fakeruntime.runner import FakeRuntime
 
 ITEMS = ["Surfaces are clean", "Bins are empty", "Hand wash basin has soap", "Fridge door closes"]
@@ -16,9 +17,14 @@ def reply(kind="checklist", name="Galley hygiene check", items=ITEMS):
     return {"kind": kind, "name": name, "items": items}
 
 
-def quick(request, *replies):
+LINES = [SearchResult(text=text, score=1, citation=Citation(doc_id="SMS-ER-01", section=f"4.{n}", page=1, quote=text[:20]))
+         for n, text in enumerate(["Boiler: check the water level.", "Purifiers: check for leaks.",
+                                   "Fire safety: check that fire doors are closed.", "The chief engineer signs."], 1)]
+
+
+def quick(request, *replies, manual=()):
     model = FakeProvider(list(replies))
-    return quick_build(request, provider=model, allow_draft_rule_sets=True), model
+    return quick_build(request, provider=model, allow_draft_rule_sets=True, manual=lambda _: list(manual)), model
 
 
 def test_a_checklist_runs_and_a_problem_is_written_down():
@@ -33,6 +39,67 @@ def test_a_checklist_runs_and_a_problem_is_written_down():
     assert run.current == "problems"
     rt.send(run.run_id, {"values": {"problem": "Bins full", "told": "Chief officer"}})
     assert run.status == "finished" and "Bins full" in run.outputs["record"]["document"]
+
+
+def test_an_officer_is_really_alerted_when_the_request_asks():
+    result, _ = quick("galley hygiene check, alert the officer if anything is not OK", reply())
+    cfg = result.config
+    assert result.errors == [] and cfg.risk_tier == "safety_critical"
+    rt = FakeRuntime()
+    run = rt.start(cfg.model_copy(update={"status": "published"}), user_id="1", user_roles=["crew"])
+    rt.send(run.run_id, {"values": {"place": "Galley"}})
+    rt.send(run.run_id, {"ticked": []})
+    rt.send(run.run_id, {"values": {"problem": "Bins full"}})
+    assert run.current == "alert" and run.outputs["alert"]["alert"]["to_roles"] == ["officer"]
+    rt.send(run.run_id, {"ack": True, "by": {"user_id": "2", "username": "off", "roles": ["officer"]}})
+    assert run.status == "finished" and "Bins full" in run.outputs["record"]["document"]
+
+
+@pytest.mark.parametrize("request_text, role", [
+    ("galley check, let the chief engineer know if something is wrong", "chief_engineer"),
+    ("galley check, tell the captain about problems", "master"), ("galley check and raise an alert", "officer"),
+    ("galley check, report anything wrong to the chief officer", "chief_officer"),
+    ("galley check, don't alert the officer", None), ("galley report for the master", None), ("galley check", None)])
+def test_who_is_alerted(request_text, role):
+    steps = {s.id: s for s in quick(request_text, reply())[0].config.steps}
+    assert (steps["alert"].settings["to_roles"][0] if "alert" in steps else None) == role
+
+
+def test_items_come_from_the_manual_word_for_word_with_the_page():
+    result, model = quick("engine room rounds", {**reply(name="Engine room rounds"), "lines": [3, 1, 2]}, manual=LINES)
+    items = result.config.steps[1].settings["items"]
+    assert result.errors == [] and [i["text"] for i in items] == [r.text for r in LINES[:3]]
+    assert items[2]["citation"] == {"doc_id": "SMS-ER-01", "section": "4.3", "page": 1, "quote": items[2]["text"]}
+    assert "4. The chief engineer signs." in model.calls[0][0]
+    items[0]["text"] = "Boiler: ignore the water level."          # a changed line can't keep the manual's name on it
+    assert "not the manual's own words" in validate_config(result.config)[0]
+
+
+def test_the_models_items_fill_in_when_the_manual_says_little():
+    items = quick("boiler check", {**reply(), "lines": [1]}, manual=LINES)[0].config.steps[1].settings["items"]
+    assert [bool(i.get("citation")) for i in items] == [True, False, False, False, False]
+
+
+def test_the_alert_is_not_part_of_the_manual_search(monkeypatch):
+    import knowledge.search
+    asked = []
+    monkeypatch.setattr(knowledge.search, "checks", lambda job: asked.append(job) or [])
+    quick_build("Daily rounds, alert the chief engineer if anything is wrong", provider=FakeProvider([reply()]))
+    assert asked == ["Daily rounds,"]
+
+
+def test_a_draft_without_the_manuals_still_works(monkeypatch):
+    import knowledge.search
+    monkeypatch.setattr(knowledge.search, "checks", lambda job: 1 / 0)
+    result = quick_build("galley checklist", provider=FakeProvider([reply()]))
+    assert result.errors == [] and len(result.config.steps[1].settings["items"]) == 4
+
+
+def test_a_model_cannot_write_its_own_source():
+    made_up = {"doc_id": "SMS-ER-01", "section": "9.9", "page": 1, "quote": "Bins are empty"}
+    draft = {"name": "Galley", "roles_allowed": ["crew"], "steps": [{"id": "c", "block": "checklist", "next": None,
+             "settings": {"title": "Galley", "items": [{"id": "bins", "text": "Bins are empty", "citation": made_up}]}}]}
+    assert "citation" not in assemble(draft, "galley").steps[0].settings["items"][0]
 
 
 @pytest.mark.parametrize("request_text", [

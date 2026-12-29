@@ -114,6 +114,9 @@ p.ok{background:var(--ok-l);color:var(--ok-t);border-radius:8px;padding:10px 12p
 .agent-tile.add{border-style:dashed;background:transparent}
 .tile-foot{display:flex;gap:6px;align-items:center;width:100%;margin-top:auto;flex-wrap:wrap}
 .tile-foot{min-height:20px}
+.pill.made-tag{background:var(--c-violet-l);color:var(--c-violet)}
+.agent-tile .made{margin-top:auto}
+.made+.tile-foot{margin-top:0}
 .agent-icon{width:40px;height:40px;border-radius:10px;background:var(--sunk);border:1px solid var(--line);color:var(--ink-2);display:inline-grid;place-items:center;flex:none}
 .agent-icon.big{width:56px;height:56px;border-radius:12px;background:var(--card);color:var(--ink)}
 .agent-icon.small{width:28px;height:28px;border-radius:8px}
@@ -267,6 +270,9 @@ table.clickable tbody tr{cursor:pointer}table.clickable tbody tr:hover{backgroun
 .chat-start textarea{min-height:110px;font:inherit}
 .chat-start small{display:block;margin:-8px 0 12px}
 .items-edit>div{display:flex;gap:8px;margin:0 0 8px}
+.items-edit>div{flex-wrap:wrap}
+.from{color:var(--blue-d);font-size:12px}
+.items-edit .from{flex-basis:100%;order:3;margin:-4px 0 4px}
 .items-edit input{flex:1;margin:0;min-width:0}
 .modes{border:0;padding:0;margin:0 0 16px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .modes legend{font-weight:600;padding:0 0 8px}
