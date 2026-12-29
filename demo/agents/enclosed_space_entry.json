@@ -2,7 +2,7 @@
  "schema_version": "1.0",
  "id": "enclosed_space_entry",
  "name": "Enclosed space entry",
- "purpose": "Gas tests, permit and sign-offs before anyone enters a tank or void space",
+ "purpose": "Gas tests and entry permit before anyone enters a tank or void space",
  "roles_allowed": [
   "crew",
   "officer",
@@ -254,7 +254,7 @@
     "readings_from": "space_details"
    },
    "next": {
-    "pass": "permit_approval",
+    "pass": "permit_record",
     "fail": "fix_permit"
    }
   },
@@ -308,8 +308,7 @@
     "severity": "urgent",
     "include_steps": [
      "space_details",
-     "permit_validity",
-     "permit_approval"
+     "permit_validity"
     ]
    },
    "wait": {
@@ -318,29 +317,6 @@
     "on_timeout": "escalate_permit"
    },
    "next": "space_details"
-  },
-  {
-   "id": "permit_approval",
-   "block": "approval",
-   "settings": {
-    "policy": "entry_permit_sign_off",
-    "space_type_from": "space_details",
-    "subject": "Enclosed space entry permit",
-    "show_steps": [
-     "space_details",
-     "preconditions",
-     "gas_readings",
-     "atmosphere_check",
-     "permit_validity"
-    ]
-   },
-   "wait": {
-    "for_event": "approval"
-   },
-   "next": {
-    "pass": "permit_record",
-    "fail": "fix_permit"
-   }
   },
   {
    "id": "permit_record",
@@ -352,8 +328,7 @@
      "preconditions",
      "gas_readings",
      "atmosphere_check",
-     "permit_validity",
-     "permit_approval"
+     "permit_validity"
     ]
    },
    "next": "work_status"
@@ -381,7 +356,7 @@
    "settings": {
     "rule_set": "ese_permit_v1",
     "readings_from": "space_details",
-    "permit_from": "permit_approval"
+    "permit_from": "permit_validity"
    },
    "next": {
     "pass": "retest_due",

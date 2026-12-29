@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react'
-import {SessionEnded, isSenior, request, type RunLists, type Session} from './api'
+import {DEMO_LOGINS, SessionEnded, isSenior, request, type RunLists, type Session} from './api'
 import {sentence} from './Run'
 
 // Highest role first: people can hold several (a master is also an officer), and the first match names and colours them.
@@ -29,10 +29,11 @@ function abilities(roles:string[]){
 }
 
 /** The avatar button in the top bar; opens a panel with the signed-in person's details. */
-export function Profile({user,ended}:{user:Session,ended:(reason:string)=>void}){
+export function Profile({user,switchTo,ended}:{user:Session,switchTo:(c:{username:string,password:string})=>Promise<void>,ended:(reason:string)=>void}){
   const [open,show] = useState(false)
   const [info,set] = useState<{id:number,runs:RunLists}>()
   const [error,fail] = useState('')
+  const [busy,switching] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const role = mainRole(user.roles)
   useEffect(()=>{
@@ -46,6 +47,10 @@ export function Profile({user,ended}:{user:Session,ended:(reason:string)=>void})
     document.addEventListener('pointerdown',outside); document.addEventListener('keydown',escape)
     return ()=>{ document.removeEventListener('pointerdown',outside); document.removeEventListener('keydown',escape) }
   },[open])
+  async function change(to:{username:string,password:string}){
+    switching(true); fail('')
+    try { await switchTo(to) } catch(err){ fail((err as Error).message); switching(false) }
+  }
   const active = info?.runs.mine.filter(r=>r.status!=='finished' && r.status!=='stopped').length
   return <div className="profile" ref={box}>
     <button type="button" className={'ghost profile-btn role-'+role} aria-expanded={open} aria-haspopup="dialog" onClick={()=>show(!open)}>
@@ -55,6 +60,9 @@ export function Profile({user,ended}:{user:Session,ended:(reason:string)=>void})
       <div className="profile-head"><Avatar name={user.username} role={role} size="big"/>
         <div><b>{user.username}</b><small>{sentence(role)}</small></div></div>
       {error && <p role="alert">{error}</p>}
+      {DEMO_LOGINS.length>0 && <div className="switch"><h4>Switch profile</h4>
+        {DEMO_LOGINS.filter(d=>d.username!==user.username).map(d=><button type="button" key={d.username} disabled={busy} onClick={()=>void change(d)}>
+          <Avatar name={d.username} role={d.username.replace(/^dev_/,'')} size="small"/><span>{d.who.split(' · ')[0]}<small>{d.who.split(' · ')[1] ?? 'No PIN'}</small></span></button>)}</div>}
       <table className="kv"><tbody>
         <tr><th>User ID</th><td>{info?.id ?? '…'}</td></tr>
         <tr><th>Roles</th><td>{user.roles.map(sentence).join(', ')}</td></tr>

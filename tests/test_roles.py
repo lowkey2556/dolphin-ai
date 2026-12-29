@@ -72,12 +72,14 @@ def test_validity_rule_sets_named_by_policies_exist():
     assert named == {"ese_permit_v1"} and named <= set(load_rule_sets())
 
 
-def test_permit_from_must_name_an_approval_step():
-    import yaml
-    from pathlib import Path
-    data = yaml.safe_load((Path(__file__).parents[1] / "configs" / "ese_entry_m1.yaml").read_text(encoding="utf-8"))
-    step = next(s for s in data["steps"] if s["id"] == "permit_in_date")
-    step["settings"]["permit_from"] = "space_details"
-    errors = validate_config(AgentConfig.model_validate(data))
+def test_permit_from_must_name_the_step_that_issued_the_permit():
+    from tests.signoff import ese_with_sign_off
+    config = ese_with_sign_off()
+    step = next(s for s in config.steps if s.id == "permit_in_date")
+    for wrong in ("atmosphere_check", "permit_in_date"):             # another rule set, or itself
+        step.settings["permit_from"] = wrong
+        assert any(f"'{wrong}' is not an approval step" in e for e in validate_config(config))
+    step.settings["permit_from"] = "space_details"
+    errors = validate_config(config)
     assert any("'space_details' is not an approval step" in e for e in errors)
     assert any("permit_from 'permit_approval' during the work" in e for e in errors)

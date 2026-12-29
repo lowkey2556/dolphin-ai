@@ -83,7 +83,21 @@ def test_block_during_entry_counts_down_from_authorisation():
     assert out.outcome == "fail" and "PERMIT_HOURS_LEFT" in out.message
 
 
-@pytest.mark.parametrize("outputs", [{}, approved(1, approved=False), {"permit": {"approved": True}}])
+def checked(hours_ago, go=True, rule_set="ese_permit_v1"):
+    at = (datetime.now(timezone.utc) - timedelta(hours=hours_ago)).isoformat()
+    return {"permit": {"go": go, "rule_set": rule_set, "checked_at": at}}
+
+
+def test_without_a_sign_off_the_time_counts_from_the_check_that_passed():
+    first = run_check({"permit_valid_hours": 4})
+    assert run_check({"permit_valid_hours": 4}, {"permit": first.output}, "permit").outcome == "pass"
+    out = run_check({"permit_valid_hours": 4}, checked(4.01), "permit")
+    assert out.outcome == "fail" and by_id_dump(out)["permit_not_expired"] == "fail"
+
+
+@pytest.mark.parametrize("outputs", [{}, approved(1, approved=False), {"permit": {"approved": True}},
+                                     checked(1, go=False), checked(1, rule_set="ese_atmosphere_v1"),
+                                     {"permit": {"go": True, "rule_set": "ese_permit_v1"}}])
 def test_block_during_entry_without_an_issued_permit_fails(outputs):
     out = run_check({"permit_valid_hours": 4}, outputs, "permit")
     assert out.outcome == "fail" and by_id_dump(out)["permit_not_expired"] == "missing"

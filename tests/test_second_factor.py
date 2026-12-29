@@ -11,6 +11,7 @@ from contracts.models import Citation, SearchResult
 from records.auth import create_user
 from records.db import connect
 from records.second_factor import MAX_FAILURES
+from tests.signoff import ese_with_sign_off
 from tests.test_builder import ESE_DRAFT
 
 PIN = "2468"
@@ -134,6 +135,12 @@ def readings(h2s):
                        "calibration_valid_until": "2099-01-01"}}
 
 
+@pytest.fixture
+def sign_off(monkeypatch):
+    """The agent with the optional permit sign-off."""
+    monkeypatch.setattr(main, "load_config", lambda config_id: ese_with_sign_off())
+
+
 def start(client, who, h2s):
     rid = client.post("/runs", json={"config_id": "ese_entry_m1"}, headers=who).json()["run_id"]
     for ev in (DETAILS, TICKED, readings(h2s)):
@@ -161,7 +168,7 @@ def test_escalation_ack_needs_the_pin_and_is_logged(client):
     assert len(log(client, action="escalation_ack")) == 1
 
 
-def test_permit_decisions_need_the_pin_and_are_logged(client):
+def test_permit_decisions_need_the_pin_and_are_logged(client, sign_off):
     off, chief, master = token(client, "off1"), token(client, "chief1"), token(client, "master1")
     rejected = start(client, off, h2s=0)
     r = client.post(f"/runs/{rejected}/events", json={"decision": "reject", "pin": PIN}, headers=master)
@@ -238,7 +245,7 @@ def test_log_row_and_change_commit_together(client, monkeypatch):
 
 # --- the runs list (the app's "My runs" and "Needs me" screens) ---
 
-def test_runs_list_shows_my_runs_and_what_waits_on_me(client):
+def test_runs_list_shows_my_runs_and_what_waits_on_me(client, sign_off):
     off, chief, crew = token(client, "off1"), token(client, "chief1"), token(client, "crew1")
     permit = start(client, off, h2s=0)                         # waits for the chief officer's approval
     alert = start(client, off, h2s=3)                          # escalated to officers

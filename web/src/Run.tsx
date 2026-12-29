@@ -49,7 +49,9 @@ export function Cite({c,token}:{c:Citation,token:string}){
 
 export function Done({entry,output,token}:{entry:HistoryEntry,output:any,token:string}){
   const go = entry.block==='rule_check' ? entry.outcome==='pass' : undefined   // this entry's own result, not a later retest's
+  const bad = entry.outcome==='fail'
   return <li className={'done '+entry.outcome}>
+    <span className="mark"><Icon name={bad?'cross':'check'} size={14}/></span>
     <b>{sentence(entry.step)}</b> <span className="outcome">{outcomeText(entry)}</span>
     {entry.message && <p className={go===true?'go':go===false?'nogo':''}>{entry.message}</p>}
     {entry.block==='rule_check' && output?.results?.length>0 && <table><tbody>

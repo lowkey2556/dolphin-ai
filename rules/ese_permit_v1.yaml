@@ -8,7 +8,7 @@
 #
 # The rule_check block works out both inputs; a typed-in value is ignored:
 #   PERMIT_HOURS       the validity asked for (field "permit_valid_hours")
-#   PERMIT_HOURS_LEFT  hours left since the permit was authorised (setting
+#   PERMIT_HOURS_LEFT  hours left since the permit was issued (setting
 #                      "permit_from"); before it is issued, equal to PERMIT_HOURS
 # Agent configs reference this file by id and never copy a number from it.
 

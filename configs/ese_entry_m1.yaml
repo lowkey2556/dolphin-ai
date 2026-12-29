@@ -90,12 +90,12 @@ steps:
       procedure: {query: "If the readings fail: ventilate further, wait, then retest", tags: [gas_testing]}
     next: {pass: gas_readings, fail: escalate_officer}
 
-  - id: permit_validity            # never more than the rule set's maximum (8 hours)
+  - id: permit_validity            # never more than the rule set's maximum (8 hours); passing it issues the permit
     block: rule_check
     settings: {rule_set: ese_permit_v1, readings_from: space_details}
-    next: {pass: permit_approval, fail: fix_permit}
+    next: {pass: permit_record, fail: fix_permit}
 
-  - id: fix_permit                 # hours too long, or the officer rejected the permit
+  - id: fix_permit                 # the hours asked for are missing or too long
     block: recover
     settings:
       title: The permit can't be issued yet. Do not enter.
@@ -119,26 +119,15 @@ steps:
       to_roles: [officer]
       message: "Entry permit not issued. Do not enter. The crew asked for an officer."
       severity: urgent
-      include_steps: [space_details, permit_validity, permit_approval]
+      include_steps: [space_details, permit_validity]
     wait: {for_event: escalation_ack, timeout_min: 15, on_timeout: escalate_permit}
     next: space_details
-
-  - id: permit_approval            # one sign-off: the responsible officer for this space, or the master
-    block: approval
-    settings:
-      policy: entry_permit_sign_off
-      space_type_from: space_details
-      subject: Enclosed space entry permit
-      show_steps: [space_details, preconditions, gas_readings, atmosphere_check, permit_validity]
-    wait: {for_event: approval}
-    next: {pass: permit_record, fail: fix_permit}
 
   - id: permit_record
     block: template
     settings:
       template_id: ese_entry_permit
-      fields_from: [space_details, preconditions, gas_readings, atmosphere_check, permit_validity,
-                    permit_approval]
+      fields_from: [space_details, preconditions, gas_readings, atmosphere_check, permit_validity]
     next: work_status
 
   - id: work_status
@@ -151,7 +140,7 @@ steps:
 
   - id: permit_in_date             # the issued permit has not expired
     block: rule_check
-    settings: {rule_set: ese_permit_v1, readings_from: space_details, permit_from: permit_approval}
+    settings: {rule_set: ese_permit_v1, readings_from: space_details, permit_from: permit_validity}
     next: {pass: retest_due, fail: permit_expired}
 
   - id: permit_expired

@@ -127,6 +127,12 @@ def _validity_checks(config: AgentConfig, approval_steps: dict) -> list[str]:
     return errors
 
 
+def _issuing_checks(config: AgentConfig, rule_set: str | None) -> set[str]:
+    """Without an approval step, passing the permit check before entry issues the permit."""
+    return {s.id for s in config.steps if s.block == "rule_check"
+            and s.settings.get("rule_set") == rule_set and not s.settings.get("permit_from")}
+
+
 def validate_config(config: AgentConfig) -> list[str]:
     errors: list[str] = []
     blocks = {b.type: b for b in list_blocks()}
@@ -176,8 +182,9 @@ def validate_config(config: AgentConfig) -> list[str]:
             if src and src not in step_ids:
                 errors.append(f"{where}: readings_from '{src}' is not a step id")
             permit = step.settings.get("permit_from")
-            if permit and permit not in approval_steps:
-                errors.append(f"{where}: permit_from '{permit}' is not an approval step")
+            if permit and permit not in approval_steps and permit not in _issuing_checks(config, rs):
+                errors.append(f"{where}: permit_from '{permit}' is not an approval step, or a rule_check with "
+                              f"rule set '{rs}' done before entry")
 
         targets = []
         if isinstance(step.next, str):
