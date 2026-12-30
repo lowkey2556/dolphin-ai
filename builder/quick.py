@@ -16,7 +16,6 @@ the page. The model only picks which lines belong. Items it writes itself fill i
 If the request asks to alert an officer, the pattern gets a real alert step.
 """
 
-import hashlib
 import logging
 import os
 import re
@@ -178,9 +177,6 @@ def _finish(config: AgentConfig, request: str, allow_drafts: bool | None,
         for item in step.settings.get("items", []) if sources and step.block == "checklist" else []:
             if item["id"] in sources:
                 item["citation"] = sources[item["id"]].model_dump()
-    # a short code from the request keeps two agents with the same title apart
-    code = hashlib.sha256(request.encode()).hexdigest()[:4]
-    config = config.model_copy(update={"id": f"{_slug(config.name)}_{code}"})
     errors = validate_config(config)
     drafts = {r.id for r in list_rule_sets() if r.status == "draft"}
     if not errors and not _allow_drafts(allow_drafts):

@@ -153,7 +153,8 @@ def test_list_says_which_agents_were_generated_and_when(client, monkeypatch):
     crew = token(client, "crew1")
     made = assemble(TRAINING_DRAFT, TRAINING_REQUEST)
     monkeypatch.setattr(main, "quick_build", lambda request: BuildResult(config=made, questions=[], errors=[]))
-    client.post("/builds", json={"request": TRAINING_REQUEST, "mode": "quick"}, headers=crew).raise_for_status()
+    built = client.post("/builds", json={"request": TRAINING_REQUEST, "mode": "quick"}, headers=crew).json()
+    made = made.model_copy(update={"id": built["config"]["id"]})
     by_hand, ready_made = made.model_copy(update={"id": "by_hand"}), made.model_copy(update={"id": "ready_made"})
     for cfg in (made, by_hand):
         client.post("/agents", json=cfg.model_dump(), headers=crew).raise_for_status()
@@ -168,6 +169,19 @@ def test_list_says_which_agents_were_generated_and_when(client, monkeypatch):
     edited = made.model_copy(update={"name": "New name"}).model_dump()
     client.put(f"/agents/{made.id}?version=1", json=edited, headers=crew).raise_for_status()
     assert listed()[made.id] == first[made.id]                # an edit keeps the date it was made
+
+
+def test_the_same_request_can_be_built_and_saved_twice(client, monkeypatch):
+    from contracts.models import BuildResult
+    crew = token(client, "crew1")
+    made = assemble(TRAINING_DRAFT, TRAINING_REQUEST)
+    for mode, builder in (("quick", "quick_build"), ("detailed", "build_agent")):
+        monkeypatch.setattr(main, builder, lambda *_: BuildResult(config=made, questions=[], errors=[]))
+        for _ in range(2):
+            draft = client.post("/builds", json={"request": TRAINING_REQUEST, "mode": mode}, headers=crew).json()["config"]
+            saved = client.post("/agents", json=draft, headers=crew)
+            assert saved.status_code == 200, saved.text
+            assert client.post("/agents", json=draft, headers=crew).status_code == 409   # the same draft saves once
 
 
 def test_crew_only_see_published_agents(client, approval_on):

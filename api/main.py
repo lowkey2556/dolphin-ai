@@ -1,6 +1,7 @@
 """Dolphin builder and run API."""
 
 import os
+import secrets
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -420,6 +421,9 @@ def build(body: BuildRequest, user: User = Depends(current_user)) -> BuildResult
     """Draft an agent from a request. Nothing is saved; every build is audited."""
     result = quick_build(body.request) if body.mode == "quick" else build_agent(body.request, body.answers)
     cfg = result.config
+    if cfg:                          # its own id, so the same request can be built and saved again
+        cfg = cfg.model_copy(update={"id": f"{cfg.id}_{secrets.token_hex(3)}"})
+        result = result.model_copy(update={"config": cfg})
     write_audit(AuditEvent(
         action="build", user_id=str(user.id), agent_id=cfg.id if cfg else "(none)", step="build",
         payload={"request": body.request, "mode": body.mode, "answers": body.answers or {},
