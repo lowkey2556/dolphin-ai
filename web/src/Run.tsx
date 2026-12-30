@@ -54,6 +54,7 @@ export function Done({entry,output,token}:{entry:HistoryEntry,output:any,token:s
     <span className="mark"><Icon name={bad?'cross':'check'} size={14}/></span>
     <b>{sentence(entry.step)}</b> <span className="outcome">{outcomeText(entry)}</span>
     {entry.message && <p className={go===true?'go':go===false?'nogo':''}>{entry.message}</p>}
+    {entry.block==='ask_inputs' && entry.step==='problems' && output?.values && <p>{Object.values(output.values).map(String).join(' · ')}</p>}
     {entry.block==='rule_check' && output?.results?.length>0 && <table><tbody>
       {output.results.map((r:any,i:number)=><tr key={i} className={r.passed?'':'bad'}>
         <td><span className={'chk '+(r.passed?'ok':'bad')}><Icon name={r.passed?'check':'cross'} size={15}/></span></td><td>{r.message}</td></tr>)}
@@ -95,6 +96,7 @@ export function Step({run,user,busy,send}:{run:RunView,user:Session,busy:boolean
     return <form className="step" onSubmit={submit(()=>({ack:true}))}>
       <p>An alert is waiting for someone to acknowledge it{p.timeout_min ? ` (response time ${p.timeout_min} min)` : ''}.
         The person running the agent can't acknowledge their own alert.</p>
+      {run.outputs.problems?.values?.problem && <p className="alert urgent">What is wrong: {String(run.outputs.problems.values.problem)}</p>}
       <AlertProcedure run={run} token={user.access_token}/>
       {pin}<button disabled={busy}>Acknowledge alert</button></form>
   }
@@ -107,7 +109,7 @@ export function Step({run,user,busy,send}:{run:RunView,user:Session,busy:boolean
     <button disabled={busy}>Next →</button></form>
   if(p.block==='checklist') return <form className="step" onSubmit={submit(f=>({ticked:f.getAll('ticked').map(String)}))}>
     <b>{p.title}</b>
-    {(p.items??[]).map(it=><label key={it.id} className="tick"><input type="checkbox" name="ticked" value={it.id}/>{it.text}</label>)}
+    {(p.items??[]).map(it=><label key={it.id} className="tick"><input type="checkbox" name="ticked" value={it.id}/><span>{it.text}{it.citation && <> <Cite c={it.citation} token={user.access_token}/></>}</span></label>)}
     <div className="step-foot"><span className="hint"><Icon name="info" size={16}/> Leave a box empty if that item is not OK.</span>
       <button disabled={busy}>Submit checklist</button></div></form>
   if(p.block==='recover') return <Recover run={run} busy={busy} send={send} token={user.access_token}/>

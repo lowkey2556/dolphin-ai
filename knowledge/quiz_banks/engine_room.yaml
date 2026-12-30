@@ -32,7 +32,7 @@ questions:
     explanation: Oil leaks, drips onto hot surfaces and blocked drains are reported at once.
     citation: {doc_id: SMS-ER-01, section: "4.9", page: 2, quote: "report oil leaks, drips onto hot surfaces and blocked drains immediately"}
   - text: A reading is outside the normal range. What is the first step?
-    choices: [Shut down the machine, Recheck it, then report to the duty engineer, Write it in the log only, Adjust the gauge]
+    choices: [Shut down the machine, "Recheck it, then report to the duty engineer", Write it in the log only, Adjust the gauge]
     answer_index: 1
     explanation: Recheck the reading, then report to the duty engineer at once.
     citation: {doc_id: SMS-ER-01, section: "5.1", page: 2, quote: "recheck it, then report to the duty engineer at once"}

@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react'
-import {request, type Agent, type BuildResult, type Question, type RecordView} from './api'
+import {request, source, type Agent, type BuildResult, type Citation, type Question, type RecordView} from './api'
 
 const label = (text:string) => text.replaceAll('_',' ')
 const NOT_SURE = 'Not sure. Choose a sensible default.'
@@ -117,15 +117,17 @@ export function Builder({token,back,review}:{token:string,back:()=>void,review:(
 
 function DraftCard({draft,errors,review}:{draft:Agent,errors:string[],review:()=>void}){
   const critical = draft.risk_tier==='safety_critical'
-  const aiItems = !critical && draft.steps.some(s=>s.block==='checklist')
+  const items = draft.rule_sets.length ? [] : draft.steps.filter(s=>s.block==='checklist')
+    .flatMap(s=>Array.isArray(s.settings.items) ? s.settings.items as {citation?:Citation}[] : [])
+  const aiItems = items.some(i=>!i.citation), quoted = items.some(i=>i.citation)
   return <section className="draft">
     <div className="bar"><h2>{draft.name}</h2><mark>{label(draft.risk_tier)} risk</mark></div>
     <small>For {draft.roles_allowed.map(label).join(', ')}
       {draft.rule_sets.length>0 && ' · Rule sets: '+draft.rule_sets.join(', ')}</small>
     <ol>{draft.steps.map(s=><li key={s.id}>{label(s.block)} <small>/ {s.id}</small>
-      {s.block==='checklist' && Array.isArray(s.settings.items) && <ul>{(s.settings.items as {id?:string,text?:string}[]).map((it,i)=>
-        <li key={it.id ?? i}>{it.text ?? String(it)}</li>)}</ul>}</li>)}</ol>
-    {aiItems && <p className="alert">The AI wrote these items. Check each one: remove what is wrong and add what is missing before you save.</p>}
+      {s.block==='checklist' && Array.isArray(s.settings.items) && <ul>{(s.settings.items as {id?:string,text?:string,citation?:Citation}[]).map((it,i)=>
+        <li key={it.id ?? i}>{it.text ?? String(it)}{it.citation && <small className="from"> {source(it.citation)}</small>}</li>)}</ul>}</li>)}</ol>
+    {aiItems && <p className="alert">{quoted ? 'The AI wrote the items without a source.' : 'The AI wrote these items.'} Check each one: remove what is wrong and add what is missing before you save.</p>}
     {errors.length>0
       ? <p role="alert">This draft can't be saved yet:{'\n'+errors.join('\n')}</p>
       : <>

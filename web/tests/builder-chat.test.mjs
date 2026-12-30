@@ -36,7 +36,7 @@ async function signedIn(reply){
     const body = route.request().postDataJSON()
     calls.push({path, method:route.request().method(), body})
     const json = path === '/auth/login' ? {access_token:'t', token_type:'bearer', roles:['builder']}
-      : path === '/agents' && route.request().method() === 'GET' ? []
+      : path === '/agents' && route.request().method() === 'GET' ? [{id:'a1',name:'Lifeboat check',status:'published',version:1,risk_tier:'low',generated:true,made_at:'2026-12-29T08:29:12Z'}]
       : path === '/agents' ? {id:body.id, version:1, status:'published'}
       : path === '/runs' ? {mine:[], for_me:[]}
       : path === '/builds' ? reply(body) : null
@@ -71,6 +71,7 @@ test('asks questions, sends the answers back, then saves the draft', async () =>
   await page.getByRole('button', {name:/Review and save/}).click()
   await page.getByRole('button', {name:'Save agent'}).click()
   await page.getByRole('heading', {name:'Agents', exact:true}).waitFor()
+  await page.getByRole('button', {name:/Lifeboat check.*Made .*2026.*Generated/}).waitFor()   // tag, date and time
   const saved = calls.find(c => c.path === '/agents' && c.method === 'POST')
   assert.equal(saved.body.id, 'engine_room_rounds')
   assert.equal(saved.body.steps.length, 2)
@@ -99,24 +100,27 @@ test('a draft that uses an unapproved rule set cannot be saved', async () => {
 })
 
 test('the detailed way is still there, and checklist items can be corrected before saving', async () => {
-  const made = {...draft, steps:[{id:'checks',block:'checklist',next:null,settings:{title:'Gangway',
-    items:[{id:'rails',text:'Rails are intact'},{id:'doors',text:'Gangway doors are locked'}]}}]}
+  const cite = {doc_id:'SMS-ER-01',section:'4.4',page:1,quote:'Boiler: check the water level.'}
+  const made = {...draft, risk_tier:'safety_critical', rule_sets:[], steps:[{id:'checks',block:'checklist',next:null,settings:{title:'Gangway',
+    items:[{id:'boiler',text:'Boiler: check the water level.',citation:cite},{id:'rails',text:'Rails are intact'},{id:'doors',text:'Gangway doors are locked'}]}}]}
   const {page, calls} = await signedIn(() => ({config:made, questions:[], errors:[]}))
   await page.getByLabel('What should the agent do?').fill('Gangway check')
   await page.getByRole('radio', {name:/Detailed/}).check()
   await page.getByRole('button', {name:'Send'}).click()
-  await page.getByText(/The AI wrote these items/).waitFor()
+  await page.getByText(/The AI wrote the items without a source/).waitFor()
   await page.getByText('Gangway doors are locked').waitFor()
   assert.equal(calls.find(c => c.path === '/builds').body.mode, 'detailed')
   await page.getByRole('button', {name:/Review and save/}).click()
-  await page.getByRole('button', {name:'Remove item 2'}).click()
+  await page.getByRole('button', {name:'Remove item 3'}).click()
+  await page.getByText('SMS-ER-01 §4.4, page 1').waitFor()
   await page.getByRole('button', {name:'Add an item'}).click()
   assert.equal(await page.getByRole('button', {name:'Save agent'}).isDisabled(), true)
-  await page.getByLabel('Item 2', {exact:true}).fill('Net is rigged')
+  await page.getByLabel('Item 3', {exact:true}).fill('Net is rigged')
   await page.getByRole('button', {name:'Save agent'}).click()
   await page.getByRole('heading', {name:'Agents', exact:true}).waitFor()
   const saved = calls.find(c => c.path === '/agents' && c.method === 'POST')
-  assert.deepEqual(saved.body.steps[0].settings.items, [{id:'rails',text:'Rails are intact'},{id:'item_2',text:'Net is rigged'}])
+  assert.deepEqual(saved.body.steps[0].settings.items, [{id:'boiler',text:cite.quote,citation:cite},
+    {id:'rails',text:'Rails are intact'},{id:'item_3',text:'Net is rigged'}])
   await page.close()
 })
 

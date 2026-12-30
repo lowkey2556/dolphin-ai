@@ -165,6 +165,12 @@ def validate_config(config: AgentConfig) -> list[str]:
             path = "/".join(str(p) for p in err.absolute_path) or "settings"
             errors.append(f"{where}: {path}: {err.message}")
 
+        if step.block == "checklist":
+            for item in step.settings.get("items") or []:
+                source = item.get("citation") if isinstance(item, dict) else None
+                if isinstance(source, dict) and source.get("quote") != item.get("text"):
+                    errors.append(f"{where}: item '{item.get('id')}' names a source but is not the manual's own words")
+
         if step.block == "approval":
             src = step.settings.get("space_type_from")
             if src and src not in step_ids:

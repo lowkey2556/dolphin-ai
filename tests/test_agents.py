@@ -147,6 +147,29 @@ def test_ids_are_unique(client):
     assert client.put(f"/agents/{aid}?version=1", json=renamed, headers=b).status_code == 422
 
 
+def test_list_says_which_agents_were_generated_and_when(client, monkeypatch):
+    from contracts.models import BuildResult
+    from records.agents import create_agent
+    crew = token(client, "crew1")
+    made = assemble(TRAINING_DRAFT, TRAINING_REQUEST)
+    monkeypatch.setattr(main, "quick_build", lambda request: BuildResult(config=made, questions=[], errors=[]))
+    client.post("/builds", json={"request": TRAINING_REQUEST, "mode": "quick"}, headers=crew).raise_for_status()
+    by_hand, ready_made = made.model_copy(update={"id": "by_hand"}), made.model_copy(update={"id": "ready_made"})
+    for cfg in (made, by_hand):
+        client.post("/agents", json=cfg.model_dump(), headers=crew).raise_for_status()
+    create_agent(ready_made, "demo_seed")
+
+    def listed():
+        return {a["id"]: (a["generated"], a["made_at"]) for a in client.get("/agents", headers=crew).json()}
+    first = listed()
+    assert first[made.id][0] is True and first[made.id][1]
+    assert first["by_hand"][0] is False and first["by_hand"][1]
+    assert first["ready_made"] == (False, None)
+    edited = made.model_copy(update={"name": "New name"}).model_dump()
+    client.put(f"/agents/{made.id}?version=1", json=edited, headers=crew).raise_for_status()
+    assert listed()[made.id] == first[made.id]                # an edit keeps the date it was made
+
+
 def test_crew_only_see_published_agents(client, approval_on):
     b, crew = token(client, "builder1"), token(client, "crew1")
     aid = client.post("/agents", json=ese(), headers=b).json()["id"]

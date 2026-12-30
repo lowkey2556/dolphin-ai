@@ -10,11 +10,17 @@ into a plain checklist and another made up gas limits. So the risk rules read th
 - entering a space or testing its air -> a copy of the reviewed entry agent, no model involved;
 - other dangerous work (hot work, isolation, height) -> refused, there is no reviewed agent yet;
 - a checklist item that names a limit or a dangerous activity is dropped.
+
+When an approved manual covers the job, the items are lines of that manual, word for word, with
+the page. The model only picks which lines belong. Items it writes itself fill in for the rest.
+If the request asks to alert an officer, the pattern gets a real alert step.
 """
 
 import hashlib
+import logging
 import os
 import re
+from collections.abc import Callable
 
 import yaml
 
@@ -22,9 +28,11 @@ from blocks.validate import validate_config
 from builder.build import EXAMPLE_CONFIG, _allow_drafts, _slug, assemble, known_tags, stated_limits
 from builder.llm import LLMError, OllamaProvider
 from contracts.interfaces import LLMProvider
-from contracts.models import AgentConfig, BuildResult
+from contracts.models import AgentConfig, BuildResult, Citation, SearchResult
 from rules.registry import list_rule_sets
 from rules.risk import classify_request
+
+log = logging.getLogger(__name__)
 
 # Apache 2.0. It named the right kind of job for 10 of 10 test requests, granite4:3b for 8 of 10
 # (2026-12-29). qwen2.5:3b is licensed for research only.
@@ -35,6 +43,12 @@ MIN_ITEMS, MAX_ITEMS, ITEM_CHARS = 3, 7, 140
 KINDS = ["checklist", "training", "tank_entry", "ask_manuals", "not_possible"]
 TRAINING = re.compile(r"\b(quiz\w*|train(s|ing|ees?)?|teach\w*|test (the |new |my |our )?(crew|cadets?|engineers?))\b", re.I)
 LISTS = re.compile(r"check|inspect|\brounds?\b|hygiene|tick", re.I)
+# "tell the officer if ...", "let the chief engineer know": the request wants a real alert.
+ALERT = re.compile(r"\b(?:alert|notify|inform|tell|warn|call|escalate|refer|let|report\b[^.;]{0,40}?\bto)\b[^.;]{0,60}?"
+                   r"\b(chief officer|chief engineer|master|captain|officer)\b", re.I)
+ALERT_ANYONE = re.compile(r"\b(?:raise|send|give) an? (?:alert|alarm)\b", re.I)
+NO_ALERT = re.compile(r"\b(?:don'?t|do not|never|without|no need to)\s+(?:\w+\s+)?"
+                      r"(?:alert|notify|inform|tell|warn|call|escalat|report|refer|let|rais|send)", re.I)
 # Quiz banks and the words that point to them. Questions are never written by the model.
 BANKS = {"enclosed_space": re.compile(r"enclosed|confined|tank|void|gas test", re.I),
          "engine_room": re.compile(r"engine|machinery", re.I)}
@@ -45,11 +59,17 @@ name: a short title for the job.
 items: only for checklist, 5 to 7 short things to check about this job. Each one is a statement that is true when all is well, and that a person can see for themselves, in 12 words or fewer. Otherwise an empty list. Never write a limit or a number.
 
 Request: """
+LINES = """
+
+Lines from the ship's approved manual:
+{lines}
+lines: the numbers of all the lines above that are checks to do during this job. Leave out lines about who is responsible, training or paperwork."""
 
 
-def _schema(kinds: list[str]) -> dict:
-    return {"type": "object", "additionalProperties": False, "required": ["kind", "name", "items"],
-            "properties": {"kind": {"enum": kinds}, "name": {"type": "string", "maxLength": 60},
+def _schema(kinds: list[str], lines: int = 0) -> dict:
+    picks = {"lines": {"type": "array", "maxItems": lines, "items": {"enum": list(range(1, lines + 1))}}} if lines else {}
+    return {"type": "object", "additionalProperties": False, "required": ["kind", "name", *picks, "items"],
+            "properties": {"kind": {"enum": kinds}, "name": {"type": "string", "maxLength": 60}, **picks,
                            "items": {"type": "array", "maxItems": MAX_ITEMS,
                                      "items": {"type": "string", "maxLength": ITEM_CHARS}}}}
 
@@ -76,7 +96,55 @@ def _items(texts: list) -> list[dict]:
     return list(kept.values())[:MAX_ITEMS]
 
 
-def _checklist_steps(name: str, items: list[dict]) -> list[dict]:
+def _manual_lines(request: str) -> list[SearchResult]:
+    """Lines of the approved manual that covers this job. None when the search can't run:
+    the model's own items still make a draft."""
+    try:
+        from knowledge.search import checks
+        # "alert the chief engineer if ..." is not the job, and it pulls the search to the wrong section
+        job = re.sub(f"(?:{ALERT.pattern}|{ALERT_ANYONE.pattern})[^,.;]*", " ", request, flags=re.I)
+        found = checks(" ".join(job.split()) or request)
+    except Exception:
+        log.exception("manual lookup failed")
+        return []
+    # a line with a limit, dangerous work or an open TODO doesn't belong in a simple checklist
+    return [r for r in found if not (stated_limits(r.text) or classify_request(r.text).matches or "TODO" in r.text)]
+
+
+def _picked(numbers: list, lines: list[SearchResult]) -> tuple[list[dict], dict[str, Citation]]:
+    """The manual's lines the model chose, in the manual's order and words."""
+    items, sources = [], {}
+    for n, line in enumerate(lines, 1):
+        if n in numbers:
+            item_id = _slug(line.text)
+            if item_id not in sources:
+                items.append({"id": item_id, "text": line.text})
+                sources[item_id] = line.citation.model_copy(update={"quote": line.text})
+    return items, sources
+
+
+def _alert_role(request: str) -> str | None:
+    if NO_ALERT.search(request):
+        return None
+    if said := ALERT.search(request):
+        role = said.group(1).lower().replace(" ", "_")
+        return "master" if role == "captain" else role
+    return "officer" if ALERT_ANYONE.search(request) else None
+
+
+def _checklist_steps(name: str, items: list[dict], alert: str | None = None) -> list[dict]:
+    if alert:
+        who = alert.replace("_", " ")
+        steps = _checklist_steps(name, items)
+        steps[2] = {"id": "problems", "block": "ask_inputs", "next": "alert", "settings": {
+            "intro": f"Something is not OK. Write down what is wrong. The {who} is alerted when you continue.",
+            "fields": [{"name": "problem", "label": "What is wrong", "type": "text"}]}}
+        steps.insert(3, {"id": "alert", "block": "escalate", "next": "record", "settings": {
+            "to_roles": [alert], "severity": "urgent",
+            "message": f"{name}: something is not OK. Read what the crew wrote and decide what to do."},
+            "wait": {"for_event": "escalation_ack", "timeout_min": 15, "on_timeout": None}})
+        steps[-1]["settings"]["fields_from"].append("alert")
+        return steps
     return [
         {"id": "details", "block": "ask_inputs", "next": "checks", "settings": {
             "intro": "Where are you doing this check?",
@@ -104,7 +172,12 @@ def _training_steps(name: str, tag: str) -> list[dict]:
     ]
 
 
-def _finish(config: AgentConfig, request: str, allow_drafts: bool | None) -> BuildResult:
+def _finish(config: AgentConfig, request: str, allow_drafts: bool | None,
+            sources: dict[str, Citation] | None = None) -> BuildResult:
+    for step in config.steps:        # after assemble, which removes any source a model wrote
+        for item in step.settings.get("items", []) if sources and step.block == "checklist" else []:
+            if item["id"] in sources:
+                item["citation"] = sources[item["id"]].model_dump()
     # a short code from the request keeps two agents with the same title apart
     code = hashlib.sha256(request.encode()).hexdigest()[:4]
     config = config.model_copy(update={"id": f"{_slug(config.name)}_{code}"})
@@ -147,7 +220,8 @@ def _training_agent(request: str, name: str, allow_drafts: bool | None) -> Build
 
 
 def quick_build(request: str, *, provider: LLMProvider | None = None,
-                allow_draft_rule_sets: bool | None = None) -> BuildResult:
+                allow_draft_rule_sets: bool | None = None,
+                manual: Callable[[str], list[SearchResult]] = _manual_lines) -> BuildResult:
     """Same result shape as build_agent. It never asks questions back."""
     request = (request or "").strip()
     if not request:
@@ -166,9 +240,11 @@ def quick_build(request: str, *, provider: LLMProvider | None = None,
 
     provider = provider or quick_provider()
     kinds, extra = KINDS, ""
+    lines = manual(request)
+    from_manual = LINES.format(lines="\n".join(f"{n}. {r.text}" for n, r in enumerate(lines, 1))) if lines else ""
     for _ in range(2):
         try:
-            reply = provider.complete_json(PROMPT + request + extra, _schema(kinds))
+            reply = provider.complete_json(PROMPT + request + from_manual + extra, _schema(kinds, len(lines)))
         except LLMError as exc:
             return _no(f"The builder needs the local model: {exc}")
         kind, name = reply.get("kind"), " ".join(str(reply.get("name") or "").split())
@@ -186,11 +262,13 @@ def quick_build(request: str, *, provider: LLMProvider | None = None,
             return _finish(assemble({"name": name, "roles_allowed": EVERYONE, "knowledge_tags": known_tags(),
                                      "steps": steps}, request), request, allow_draft_rule_sets)
         if kind == "checklist":
-            items = _items(reply.get("items") or [])
+            items, sources = _picked(reply.get("lines") or [], lines)
+            if len(items) < MIN_ITEMS:       # the manual says little about it: the model's items fill in
+                items += [i for i in _items(reply.get("items") or []) if i["id"] not in sources]
             if len(items) >= MIN_ITEMS:
                 return _finish(assemble({"name": name, "roles_allowed": EVERYONE, "knowledge_tags": [],
-                                         "steps": _checklist_steps(name, items)}, request),
-                               request, allow_draft_rule_sets)
+                                         "steps": _checklist_steps(name, items, _alert_role(request))}, request),
+                               request, allow_draft_rule_sets, sources)
             extra = "\n\nWrite at least 5 different items, without numbers or limits."
         elif not LISTS.search(request):
             break
